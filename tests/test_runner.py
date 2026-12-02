@@ -83,3 +83,54 @@ def test_tune_smoke_keys_match_yaml_space(name, scheme):
     params, n = tune(name, X, y, g, scheme, n_trials=1)
     space = yaml.safe_load(SPACES_PATH.read_text(encoding="utf-8"))[name]
     assert n == 1 and set(params) == set(space)
+
+
+def _write_metrics(tmp_path, text):
+    d = tmp_path / "t"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "metrics.csv").write_text(text)
+
+
+def test_resume_zero_byte_file(tiny, tmp_path):
+    df, folds = tiny
+    _write_metrics(tmp_path, "")
+    run(df, folds, "h1", ["dummy"], tmp_path, n_trials=2, tag="t")
+    assert len(_metrics(tmp_path)) == 3
+
+
+def test_resume_header_only_file(tiny, tmp_path):
+    df, folds = tiny
+    _write_metrics(tmp_path, ",".join(METRIC_COLUMNS) + "\n")
+    run(df, folds, "h1", ["dummy"], tmp_path, n_trials=2, tag="t")
+    assert len(_metrics(tmp_path)) == 3
+
+
+def test_resume_torn_tail(tiny, tmp_path):
+    df, folds = tiny
+    run(df, folds, "h1", ["dummy"], tmp_path, n_trials=2, tag="t")
+    path = tmp_path / "t" / "metrics.csv"
+    txt = path.read_text()
+    path.write_text(txt[:-40])  # cut the last row mid-line, no trailing newline
+    with pytest.warns(UserWarning, match="torn"):
+        run(df, folds, "h1", ["dummy"], tmp_path, n_trials=2, tag="t")
+    m = _metrics(tmp_path)
+    assert len(m) == 3 and not m.duplicated(["model", "fold_id"]).any()
+
+
+def test_cuda_preflight(tiny, tmp_path, monkeypatch):
+    import torch
+
+    df, folds = tiny
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    with pytest.raises(RuntimeError, match="CUDA"):
+        run(df, folds, "h1", ["dummy", "tabpfn_v2"], tmp_path, n_trials=2, tag="t")
+    assert not (tmp_path / "t" / "metrics.csv").exists()
+
+
+def test_scheme_subset_then_all_no_duplicates(tiny, tmp_path):
+    df, folds = tiny
+    s1 = Fold("S1-r0-k0", "S1", folds[0].train, folds[0].test, 0, None)
+    run(df, [folds[0]], "h1", ["dummy"], tmp_path, n_trials=2, tag="t")
+    run(df, [s1, *folds], "h1", ["dummy"], tmp_path, n_trials=2, tag="t")
+    m = _metrics(tmp_path)
+    assert len(m) == 4 and not m.duplicated(["model", "fold_id"]).any()

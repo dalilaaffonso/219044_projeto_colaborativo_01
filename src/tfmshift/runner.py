@@ -1,12 +1,15 @@
 """Resumable experiment runner: every (model, fold) pair is computed once and appended to metrics.csv."""
 from __future__ import annotations
 
+import gc
 import json
 import time
+import warnings
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import torch
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
 from tfmshift.data import GROUP, PREDICTORS, TARGET
@@ -21,10 +24,18 @@ METRIC_COLUMNS = ["tag", "model", "fold_id", "scheme", "test_period", "rmse", "m
 
 
 def _load_done(metrics_path: Path, folds_hash: str) -> set[tuple[str, str]]:
-    if not metrics_path.exists():
+    if not metrics_path.exists() or metrics_path.stat().st_size == 0:
         return set()
+    raw = metrics_path.read_bytes()
+    if not raw.endswith(b"\n"):
+        # torn last line from a kill: drop everything after the last newline
+        cut = raw.rfind(b"\n") + 1
+        warnings.warn(f"{metrics_path}: dropping torn last line ({len(raw) - cut} bytes)")
+        metrics_path.write_bytes(raw[:cut])
+        if cut == 0:
+            return set()
     m = pd.read_csv(metrics_path, dtype={"folds_hash": str})
-    bad = set(m["folds_hash"].unique()) - {folds_hash}
+    bad = set(m["folds_hash"].dropna().unique()) - {folds_hash}
     if bad:
         raise ValueError(f"folds hash changed: recorded {sorted(bad)} != current {folds_hash}; "
                          "use a new --tag or delete the old results")
@@ -44,11 +55,12 @@ def _run_one(name, fold, df, n_trials, features, allow_cpu):
     train, test = df.iloc[fold.train], df.iloc[fold.test]
     Xtr, ytr = train[features], train[TARGET].to_numpy()
     Xte, yte = test[features], test[TARGET].to_numpy()
-    t0 = time.perf_counter()
     if name in TFM:
         params, n_eff = {}, 0
         est = make_tfm(name, seed=42, allow_cpu=allow_cpu, features=features)
+        t0 = time.perf_counter()  # fit only: construction excluded
     else:
+        t0 = time.perf_counter()
         params, n_eff = tune(name, Xtr, ytr, train[GROUP].to_numpy(), fold.scheme,
                              n_trials=n_trials, seed=42, features=features)
         est = make_estimator(name, params, seed=42, features=features)
@@ -78,6 +90,9 @@ def run(df: pd.DataFrame, folds: list[Fold], folds_hash: str, models: list[str],
     Raises ValueError (before any work) if recorded results carry a different folds hash.
     After each pair the preds file is written first, then one metrics row is appended and flushed.
     """
+    if not allow_cpu and set(models) & set(TFM) and not torch.cuda.is_available():
+        raise RuntimeError("CUDA required for tabular foundation models but it is not available; "
+                           "fix the GPU/driver setup before the run.")
     unknown = set(models) - set(MODELS)
     if unknown:
         raise ValueError(f"unknown models: {sorted(unknown)}")
@@ -91,6 +106,9 @@ def run(df: pd.DataFrame, folds: list[Fold], folds_hash: str, models: list[str],
         for fold in folds:
             if (name, fold.id) in done:
                 continue
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
             preds, row = _run_one(name, fold, df, n_trials, features, allow_cpu)
             preds.to_csv(root / "preds" / f"{name}__{fold.id}.csv", index=False)
             row = {"tag": tag, **row, "folds_hash": folds_hash}

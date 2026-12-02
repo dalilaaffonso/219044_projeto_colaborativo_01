@@ -62,3 +62,14 @@ def test_roundtrip_hash_stable(f, tmp_path):
     assert h == h2
     assert save_folds(g, tmp_path / "again.json") == h
     assert all(np.array_equal(a.test, b.test) and a.rep == b.rep for a, b in zip(f, g))
+
+
+def test_committed_folds_match_make_folds(f):
+    from pathlib import Path
+
+    p = Path(__file__).resolve().parents[1] / "results" / "folds.json"
+    g, _ = load_folds(p)
+    assert [x.id for x in g] == [x.id for x in f]
+    for a, b in zip(g, f):
+        assert (a.scheme, a.rep, a.test_period) == (b.scheme, b.rep, b.test_period)
+        assert np.array_equal(a.train, b.train) and np.array_equal(a.test, b.test)

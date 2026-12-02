@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import warnings
 from pathlib import Path
 
 import matplotlib
@@ -112,6 +113,9 @@ def _s1_tests(metrics, control, n_train, n_test) -> pd.DataFrame:
     rows = []
     for m in [c for c in wide.columns if c not in (control, "dummy")]:
         d = (wide[m] - wide[control]).dropna().to_numpy()
+        if len(d) < len(wide):
+            warnings.warn(f"S1 test {m} vs {control}: only {len(d)} of {len(wide)} folds have both "
+                          "models (J reduced)", stacklevel=2)
         t, p = st.corrected_ttest(d, n_train, n_test)
         lo, hi = st.corrected_ttest_ci(d, n_train, n_test)
         rows.append({"scheme": "S1", "control": control, "model": m, "diff": d.mean(),
@@ -140,7 +144,11 @@ def _wide(g: pd.DataFrame):
     """(y array, row_id x model yhat frame) for rows predicted by every model."""
     w = g.pivot(index="row_id", columns="model", values="yhat")
     y = g.drop_duplicates("row_id").set_index("row_id")["y"].reindex(w.index)
-    return y.to_numpy(), w.dropna(axis=1)
+    full = w.dropna(axis=1)
+    if full.shape[1] < w.shape[1]:
+        warnings.warn(f"models dropped for incomplete predictions: {sorted(set(w) - set(full))}",
+                      stacklevel=2)
+    return y.to_numpy(), full
 
 
 def _s2_tests(s2, control, n_boot, period_of_row):
@@ -148,6 +156,8 @@ def _s2_tests(s2, control, n_boot, period_of_row):
     for meta, g in _groups(s2):
         y, w = _wide(g)
         if control not in w:
+            warnings.warn(f"S2 tests skipped for group {meta}: control {control} has no complete "
+                          "predictions", stacklevel=2)
             continue
         pooled += _boot_family(y, w, control, n_boot, {"scheme": "S2", **meta})
         per = period_of_row.reindex(w.index).to_numpy()
@@ -159,19 +169,33 @@ def _s2_tests(s2, control, n_boot, period_of_row):
     return _finish(pd.DataFrame(pooled), fam), _finish(pd.DataFrame(per_period), fam + ["period"])
 
 
+def _s1_reps(s1: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    """model -> (row_id x rep) S1 predictions."""
+    return {m: g.pivot(index="row_id", columns="rep", values="yhat") for m, g in s1.groupby("model")}
+
+
 def _delta_tests(s1, s2, control, n_boot, period_of_row) -> pd.DataFrame:
-    s1m = s1.groupby(["model", "row_id"])["yhat"].mean().unstack("model")
+    reps = _s1_reps(s1)
     y, w2 = _wide(s2)
     rows, per = [], period_of_row.reindex(w2.index).to_numpy()
-    for m in [t for t in TFMS if {t, control} <= set(w2) and {t, control} <= set(s1m)]:
+    est = ("Delta_p(TFM) - Delta_p(control), Delta_p = RMSE_S2(p) - mean over S1 reps of RMSE; "
+           f"paired bootstrap ({n_boot}), percentile 95% CI")
+    for m in [t for t in TFMS if {t, control} <= set(w2) and {t, control} <= set(reps)]:
+        args = lambda ids: (w2.loc[ids, m], reps[m].loc[ids], w2.loc[ids, control],  # noqa: E731
+                            reps[control].loc[ids])
         for p in np.unique(per):
-            ids = w2.index[per == p]
-            d, lo, hi, pv = st.paired_bootstrap_delta(
-                y[per == p], w2.loc[ids, m], s1m.loc[ids, m], w2.loc[ids, control],
-                s1m.loc[ids, control], n_boot, 42, return_p=True)
-            rows.append({"control": control, "model": m, "period": int(p), "diff": d,
-                         "ci_low": lo, "ci_high": hi, "p_raw": pv, "n": len(ids)})
-    return _finish(pd.DataFrame(rows), ["control"])
+            sel = per == p
+            ids = w2.index[sel]
+            d, lo, hi, pv = st.paired_bootstrap_delta(y[sel], *args(ids), n_boot, 42, return_p=True)
+            rows.append({"control": control, "model": m, "period": int(p), "family": "per_period",
+                         "diff": d, "ci_low": lo, "ci_high": hi, "p_raw": pv, "n": len(ids),
+                         "method": est})
+        d, lo, hi, pv = st.paired_bootstrap_delta_mean(y, per, *args(w2.index), n_boot, 42,
+                                                       return_p=True)
+        rows.append({"control": control, "model": m, "period": "mean", "family": "H2_mean",
+                     "diff": d, "ci_low": lo, "ci_high": hi, "p_raw": pv, "n": len(y),
+                     "method": "mean over periods of " + est + "; rows resampled within period"})
+    return _finish(pd.DataFrame(rows), ["control", "family"])
 
 
 def _delta_table(s1, s2, period_of_row) -> pd.DataFrame:
@@ -256,10 +280,16 @@ def build_report(tag: str, results_dir: str | Path, period_of_row: pd.Series,
     metrics = load_metrics(tag_dir)
     ref = metrics if reference_tag == tag else load_metrics(root / reference_tag)
     control = st.best_gbdt(ref)
+    if control not in set(metrics["model"]):
+        raise ValueError(f"control {control} (from {reference_tag}) has no rows in tag {tag}")
     schemes, tabs, tests = set(metrics["scheme"]), {}, []
     has_size = bool(metrics["size"].notna().any())
     s1 = load_preds(tag_dir, metrics, "S1") if "S1" in schemes else pd.DataFrame()
     s2 = load_preds(tag_dir, metrics, "S2") if "S2" in schemes else pd.DataFrame()
+    for df_ in (s1, s2):
+        missing = set(df_.get("row_id", [])) - set(period_of_row.index)
+        if missing:
+            raise ValueError(f"period_of_row misses {len(missing)} row_ids found in predictions")
     if "S1" in schemes:
         tabs["s1_summary"], tabs["mean_ranks"] = s1_summary(metrics), mean_ranks_table(metrics)
         tests.append(_s1_tests(metrics, control, *_n_train_test(s1, len(period_of_row))))
@@ -271,6 +301,9 @@ def build_report(tag: str, results_dir: str | Path, period_of_row: pd.Series,
         tests.append(pooled)
     if "S3" in schemes:
         tabs["s3_by_period"] = by_period(metrics, "S3")
+    if {"S1", "S2"} <= schemes and has_size:
+        warnings.warn("delta_p table/tests skipped: tag has subsampled sizes (sensitivity tag)",
+                      stacklevel=2)
     if {"S1", "S2"} <= schemes and not has_size:
         tabs["delta_p"] = _delta_table(s1, s2, period_of_row)
         tabs["delta_p_tests"] = _delta_tests(s1, s2, control, n_boot, period_of_row)

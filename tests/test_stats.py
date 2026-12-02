@@ -80,3 +80,28 @@ def test_best_gbdt_picks_lowest_s1_mean():
         }
     )
     assert st.best_gbdt(m) == "lightgbm"
+
+
+def test_holm_nan_propagates_and_is_excluded():
+    adj = st.holm({"a": 0.01, "b": float("nan"), "c": 0.04})
+    assert np.isnan(adj["b"])
+    assert adj["a"] == pytest.approx(0.02) and adj["c"] == pytest.approx(0.04)
+
+
+def test_delta_bootstrap_point_is_mean_of_per_rep_rmse():
+    rng = np.random.default_rng(5)
+    n = 80
+    y = rng.normal(size=n)
+    s2a, s2b = y + rng.normal(size=n), y + rng.normal(scale=0.5, size=n)
+    s1a = y[:, None] + rng.normal(size=(n, 5))
+    s1b = y[:, None] + rng.normal(scale=0.5, size=(n, 5))
+    d, lo, hi = st.paired_bootstrap_delta(y, s2a, s1a, s2b, s1b, n_boot=200)
+    da = st.rmse(y, s2a) - np.mean([st.rmse(y, s1a[:, r]) for r in range(5)])
+    db = st.rmse(y, s2b) - np.mean([st.rmse(y, s1b[:, r]) for r in range(5)])
+    assert d == pytest.approx(da - db)
+    assert lo <= hi
+    per = np.repeat([1, 2], n // 2)
+    dm, _, _ = st.paired_bootstrap_delta_mean(y, per, s2a, s1a, s2b, s1b, n_boot=50)
+    parts = [st.paired_bootstrap_delta(y[per == p], s2a[per == p], s1a[per == p], s2b[per == p],
+                                       s1b[per == p], n_boot=50)[0] for p in (1, 2)]
+    assert dm == pytest.approx(np.mean(parts))

@@ -2,6 +2,7 @@ import zlib
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from tfmshift.report import build_report, parse_size_seed
 
@@ -37,7 +38,10 @@ def _write_tag(root, tag, sens=False):
         for fid, scheme, p, test in _fold_defs(sens):
             rng = np.random.default_rng(zlib.crc32(f"{model}{fid}".encode()))
             yhat = y[test] + rng.normal(scale=scale, size=len(test))
-            pd.DataFrame({"row_id": test, "y": y[test], "yhat": yhat}).to_csv(
+            frame = pd.DataFrame({"row_id": test, "y": y[test], "yhat": yhat})
+            if model == "tabpfn_v2":  # rows deliberately out of file order between models
+                frame = frame.sample(frac=1, random_state=3)
+            frame.to_csv(
                 root / tag / "preds" / f"{model}__{fid}.csv", index=False)
             rmse = float(np.sqrt(np.mean((y[test] - yhat) ** 2)))
             rows.append({"tag": tag, "model": model, "fold_id": fid, "scheme": scheme,
@@ -78,3 +82,56 @@ def test_sensitivity_tag_uses_reference_control(tmp_path):
     assert not (tdir / "tables" / "s1_summary.csv").exists()
     t = pd.read_csv(tdir / "tables" / "tests.csv")
     assert (t["control"] == "xgboost").all() and (t["size"] == 30).all()
+
+
+def test_delta_p_tests_match_delta_p_table(tmp_path):
+    _write_tag(tmp_path, "main")
+    build_report("main", tmp_path, _period(), "main", n_boot=100)
+    tb = tmp_path / "main" / "tables"
+    dp = pd.read_csv(tb / "delta_p.csv", index_col=0)
+    dt = pd.read_csv(tb / "delta_p_tests.csv", dtype={"period": str})
+    per = dt[dt["period"] != "mean"]
+    for r in per.itertuples():
+        expect = dp.loc[r.model, r.period] - dp.loc[r.control, r.period]
+        assert r.diff == pytest.approx(expect, abs=1e-9)
+        assert r.ci_low <= r.ci_high
+    mean = dt[dt["period"] == "mean"]
+    assert list(mean["model"]) == ["tabpfn_v2"] and (mean["family"] == "H2_mean").all()
+    expect = (dp.loc["tabpfn_v2"] - dp.loc["xgboost"]).mean()
+    assert mean["diff"].iloc[0] == pytest.approx(expect, abs=1e-9)
+    assert {"p_holm", "practically_relevant", "method"} <= set(dt.columns)
+
+
+def test_missing_control_raises(tmp_path):
+    _write_tag(tmp_path, "main")
+    _write_tag(tmp_path, "sens1", sens=True)
+    m = pd.read_csv(tmp_path / "sens1" / "metrics.csv")
+    m[m["model"] != "xgboost"].to_csv(tmp_path / "sens1" / "metrics.csv", index=False)
+    with pytest.raises(ValueError, match="control xgboost"):
+        build_report("sens1", tmp_path, _period(), "main", n_boot=50)
+
+
+def test_size_tag_warns_about_skipped_delta(tmp_path):
+    _write_tag(tmp_path, "main")
+    m = pd.read_csv(tmp_path / "main" / "metrics.csv")
+    m.loc[m["scheme"] == "S2", "fold_id"] += "-n30-s0"
+    m.to_csv(tmp_path / "main" / "metrics.csv", index=False)
+    for f in (tmp_path / "main" / "preds").glob("*__S2-*.csv"):
+        f.rename(f.with_name(f.stem + "-n30-s0.csv"))
+    with pytest.warns(UserWarning, match="delta_p table/tests skipped"):
+        build_report("main", tmp_path, _period(), "main", n_boot=50)
+
+
+def test_incomplete_s1_folds_warn(tmp_path):
+    _write_tag(tmp_path, "main")
+    m = pd.read_csv(tmp_path / "main" / "metrics.csv")
+    drop = (m["model"] == "tabpfn_v2") & (m["fold_id"] == "S1-r0-k0")
+    m[~drop].to_csv(tmp_path / "main" / "metrics.csv", index=False)
+    with pytest.warns(UserWarning, match="J reduced"):
+        build_report("main", tmp_path, _period(), "main", n_boot=50)
+
+
+def test_period_coverage_checked(tmp_path):
+    _write_tag(tmp_path, "main")
+    with pytest.raises(ValueError, match="period_of_row misses"):
+        build_report("main", tmp_path, _period().iloc[:-5], "main", n_boot=50)

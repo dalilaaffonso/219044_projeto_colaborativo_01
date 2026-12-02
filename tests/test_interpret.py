@@ -79,3 +79,19 @@ def test_pd_grid_range(tiny):
     assert list(out.columns) == ["feature", "value", "mean_prediction"]
     assert out.value.min() == 0 and out.value.max() == 21 and len(out) == 22
     assert out.mean_prediction.iloc[-1] > out.mean_prediction.iloc[0]
+
+
+def test_importance_models_are_all_but_dummy():
+    from tfmshift.interpret import IMPORTANCE_MODELS
+    assert IMPORTANCE_MODELS == ["ridge", "rf", "xgboost", "lightgbm", "catboost", "mlp",
+                                 "tabpfn_v2", "tabicl_v2"]
+
+
+def test_default_metrics_path_is_repo_root_not_cwd():
+    import inspect
+    from pathlib import Path
+    from tfmshift.interpret import DEFAULT_METRICS
+    for fn in (permutation_by_fold, shap_best_gbdt):
+        assert inspect.signature(fn).parameters["metrics_path"].default == DEFAULT_METRICS
+    assert Path(DEFAULT_METRICS).is_absolute()
+    assert Path(DEFAULT_METRICS).parts[-3:] == ("results", "main", "metrics.csv")

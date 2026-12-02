@@ -1,0 +1,280 @@
+"""Aggregate results/{tag}/ into tables and figures (no model fitting here)."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+
+from tfmshift import stats as st  # noqa: E402
+from tfmshift.stats import GBDTS, TFMS  # noqa: E402
+
+PRACTICAL = 1.0  # PHQ-8 points
+_SIZE_RE = re.compile(r"-n(\d+)-s(\d+)$")
+_S1_RE = re.compile(r"^S1-r(\d+)-k\d+$")
+COLORS = {  # Okabe-Ito: blues = GBDT, orange/vermillion = TFM, others neutral
+    "dummy": "#999999", "ridge": "#CC79A7", "rf": "#009E73", "mlp": "#000000",
+    "xgboost": "#0072B2", "lightgbm": "#56B4E9", "catboost": "#332288",
+    "tabpfn_v2": "#D55E00", "tabicl_v2": "#E69F00",
+}
+_INDEXED = ("s2_by_period", "s3_by_period", "delta_p", "s2_by_size")
+
+
+def _style(model: str) -> dict:
+    ls = "--" if model in GBDTS else "-" if model in TFMS else ":"
+    return {"color": COLORS.get(model, "#666666"), "ls": ls, "marker": "o", "lw": 1.8}
+
+
+def parse_size_seed(fold_id: str) -> tuple[float, float]:
+    m = _SIZE_RE.search(fold_id)
+    return (float(m.group(1)), float(m.group(2))) if m else (np.nan, np.nan)
+
+
+def load_metrics(tag_dir: Path) -> pd.DataFrame:
+    m = pd.read_csv(tag_dir / "metrics.csv", dtype={"folds_hash": str})
+    ss = m["fold_id"].map(parse_size_seed)
+    m["size"] = [s[0] for s in ss]
+    m["subsample_seed"] = [s[1] for s in ss]
+    return m
+
+
+def load_preds(tag_dir: Path, metrics: pd.DataFrame, scheme: str) -> pd.DataFrame:
+    """Long frame of one scheme's predictions: model, fold_id, row_id, y, yhat + fold keys."""
+    frames = []
+    for r in metrics[metrics["scheme"] == scheme].itertuples():
+        p = pd.read_csv(tag_dir / "preds" / f"{r.model}__{r.fold_id}.csv")
+        m = _S1_RE.match(r.fold_id)
+        frames.append(p.assign(model=r.model, fold_id=r.fold_id, test_period=r.test_period,
+                               size=r.size, subsample_seed=r.subsample_seed,
+                               rep=int(m.group(1)) if m else np.nan))
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+
+
+def load_period_of_row(analytic_csv: str | Path) -> pd.Series:
+    d = pd.read_csv(analytic_csv, usecols=["row_id", "Sample"])
+    return pd.Series(d["Sample"].astype(int).to_numpy(), index=d["row_id"].to_numpy())
+
+
+# ---------------------------------------------------------------- tables
+def s1_summary(metrics: pd.DataFrame) -> pd.DataFrame:
+    g = metrics[metrics["scheme"] == "S1"].groupby("model")
+    out = pd.DataFrame(index=g.size().index)
+    for c in ("rmse", "mae", "r2"):
+        out[f"{c}_mean"], out[f"{c}_sd"] = g[c].mean(), g[c].std(ddof=1)
+        out[c] = [f"{a:.3f} ± {b:.3f}" for a, b in zip(out[f"{c}_mean"], out[f"{c}_sd"])]
+    for c in ("fit_seconds", "predict_seconds", "gpu_peak_mb", "n_trials"):
+        out[f"{c}_mean"] = g[c].mean()
+    out["n_folds"] = g.size()
+    return out.sort_values("rmse_mean").reset_index()
+
+
+def by_period(metrics: pd.DataFrame, scheme: str) -> pd.DataFrame:
+    """model x test_period mean RMSE (mean over subsample size/seed when present)."""
+    s = metrics[metrics["scheme"] == scheme]
+    return s.pivot_table(index="model", columns="test_period", values="rmse", aggfunc="mean")
+
+
+def s2_by_size(metrics: pd.DataFrame) -> pd.DataFrame:
+    s = metrics[(metrics["scheme"] == "S2") & metrics["size"].notna()]
+    return s.pivot_table(index="model", columns="size", values="rmse", aggfunc="mean")
+
+
+def mean_ranks_table(metrics: pd.DataFrame) -> pd.DataFrame:
+    wide = metrics[metrics["scheme"] == "S1"].pivot(index="fold_id", columns="model", values="rmse")
+    ranks, stat, p = st.mean_ranks(wide.dropna())
+    out = ranks.rename("mean_rank").reset_index()
+    out["friedman_stat"], out["friedman_p"], out["note"] = stat, p, "descriptive only"
+    return out
+
+
+def _finish(df: pd.DataFrame, family: list[str]) -> pd.DataFrame:
+    """Holm within each family (columns in `family`) and the practical-relevance flag."""
+    if df.empty:
+        return df
+    df = df.copy()
+    df["p_holm"] = np.nan
+    for _, grp in df.groupby(family, dropna=False):
+        adj = st.holm({i: df.at[i, "p_raw"] for i in grp.index})
+        for i, v in adj.items():
+            df.at[i, "p_holm"] = v
+    df["practically_relevant"] = df["diff"].abs() >= PRACTICAL
+    return df
+
+
+def _s1_tests(metrics, control, n_train, n_test) -> pd.DataFrame:
+    wide = metrics[metrics["scheme"] == "S1"].pivot(index="fold_id", columns="model", values="rmse")
+    rows = []
+    for m in [c for c in wide.columns if c not in (control, "dummy")]:
+        d = (wide[m] - wide[control]).dropna().to_numpy()
+        t, p = st.corrected_ttest(d, n_train, n_test)
+        lo, hi = st.corrected_ttest_ci(d, n_train, n_test)
+        rows.append({"scheme": "S1", "control": control, "model": m, "diff": d.mean(),
+                     "ci_low": lo, "ci_high": hi, "p_raw": p, "stat": t, "n": len(d),
+                     "method": "corrected t-test (Nadeau-Bengio), 95% t-CI"})
+    return _finish(pd.DataFrame(rows), ["scheme"])
+
+
+def _boot_family(y, wide, control, n_boot, meta) -> list[dict]:
+    rows = []
+    for m in [c for c in wide.columns if c not in (control, "dummy")]:
+        d, lo, hi, p = st.paired_bootstrap(y, wide[m], wide[control], n_boot, 42, return_p=True)
+        rows.append({**meta, "control": control, "model": m, "diff": d, "ci_low": lo,
+                     "ci_high": hi, "p_raw": p, "n": len(y),
+                     "method": f"paired bootstrap ({n_boot}), percentile 95% CI"})
+    return rows
+
+
+def _groups(s2: pd.DataFrame):
+    """Yield (meta dict, frame) per (size, subsample_seed) group; one group if no sizes."""
+    for (size, seed), g in s2.groupby(["size", "subsample_seed"], dropna=False):
+        yield {"size": size, "subsample_seed": seed}, g
+
+
+def _wide(g: pd.DataFrame):
+    """(y array, row_id x model yhat frame) for rows predicted by every model."""
+    w = g.pivot(index="row_id", columns="model", values="yhat")
+    y = g.drop_duplicates("row_id").set_index("row_id")["y"].reindex(w.index)
+    return y.to_numpy(), w.dropna(axis=1)
+
+
+def _s2_tests(s2, control, n_boot, period_of_row):
+    pooled, per_period = [], []
+    for meta, g in _groups(s2):
+        y, w = _wide(g)
+        if control not in w:
+            continue
+        pooled += _boot_family(y, w, control, n_boot, {"scheme": "S2", **meta})
+        per = period_of_row.reindex(w.index).to_numpy()
+        for p in np.unique(per):
+            sel = per == p
+            per_period += _boot_family(y[sel], w[sel], control, n_boot,
+                                       {"scheme": "S2", **meta, "period": int(p)})
+    fam = ["scheme", "size", "subsample_seed"]
+    return _finish(pd.DataFrame(pooled), fam), _finish(pd.DataFrame(per_period), fam + ["period"])
+
+
+def _delta_tests(s1, s2, control, n_boot, period_of_row) -> pd.DataFrame:
+    s1m = s1.groupby(["model", "row_id"])["yhat"].mean().unstack("model")
+    y, w2 = _wide(s2)
+    rows, per = [], period_of_row.reindex(w2.index).to_numpy()
+    for m in [t for t in TFMS if {t, control} <= set(w2) and {t, control} <= set(s1m)]:
+        for p in np.unique(per):
+            ids = w2.index[per == p]
+            d, lo, hi, pv = st.paired_bootstrap_delta(
+                y[per == p], w2.loc[ids, m], s1m.loc[ids, m], w2.loc[ids, control],
+                s1m.loc[ids, control], n_boot, 42, return_p=True)
+            rows.append({"control": control, "model": m, "period": int(p), "diff": d,
+                         "ci_low": lo, "ci_high": hi, "p_raw": pv, "n": len(ids)})
+    return _finish(pd.DataFrame(rows), ["control"])
+
+
+def _delta_table(s1, s2, period_of_row) -> pd.DataFrame:
+    r1 = {m: st.rmse_s1_by_period(g, period_of_row) for m, g in s1.groupby("model")}
+    r2 = {m: st.rmse_by_period(g, period_of_row) for m, g in s2.groupby("model")}
+    return st.delta_p(pd.DataFrame(r2).T, pd.DataFrame(r1).T)
+
+
+# --------------------------------------------------------------- figures
+def _save(fig, path: Path) -> None:
+    fig.tight_layout()
+    fig.savefig(path, dpi=200)
+    plt.close(fig)
+
+
+def _lines(table: pd.DataFrame, path: Path, xlabel: str, ylabel: str, hline=None) -> None:
+    fig, ax = plt.subplots(figsize=(8, 5))
+    for m, row in table.iterrows():
+        ax.plot(row.index, row.values, label=m, **_style(m))
+    if hline is not None:
+        ax.axhline(hline, color="k", lw=0.8)
+    ax.set(xlabel=xlabel, ylabel=ylabel)
+    ax.set_xticks(list(table.columns))
+    ax.legend(fontsize=8, ncol=2, title="solid: TFM, dashed: GBDT, dotted: other")
+    _save(fig, path)
+
+
+def _ranks_fig(ranks: pd.DataFrame, path: Path) -> None:
+    fig, ax = plt.subplots(figsize=(7, 4.5))
+    r = ranks.sort_values("mean_rank", ascending=False)
+    ax.barh(r["model"], r["mean_rank"], color=[COLORS.get(m, "#666666") for m in r["model"]])
+    ax.set(xlabel="Mean rank of RMSE over S1 folds (1 = best; descriptive)", ylabel="")
+    _save(fig, path)
+
+
+def _figures(tag_dir: Path, tabs: dict) -> None:
+    fig_dir = tag_dir / "figures"
+    fig_dir.mkdir(exist_ok=True)
+    for key, name, xlab in (("s2_by_period", "rmse_s2_by_period.png", "Test period (S2)"),
+                            ("s3_by_period", "rmse_s3_by_period.png", "Test period (S3)")):
+        if key in tabs:
+            _lines(tabs[key], fig_dir / name, xlab, "RMSE (PHQ-8 points)")
+    if "delta_p" in tabs:
+        _lines(tabs["delta_p"], fig_dir / "delta_p.png", "Held-out period p",
+               "Δ_p = RMSE_S2(p) − RMSE_S1(p) (PHQ-8 points)", hline=0)
+    if "mean_ranks" in tabs:
+        _ranks_fig(tabs["mean_ranks"], fig_dir / "mean_ranks.png")
+    if "s2_by_size" in tabs:
+        _lines(tabs["s2_by_size"], fig_dir / "learning_curve.png", "Training-set size",
+               "RMSE (PHQ-8 points), mean over periods and subsample seeds")
+
+
+# ------------------------------------------------------------------ main
+def _n_train_test(s1: pd.DataFrame, n_rows: int) -> tuple[int, int]:
+    """Mean S1 test size from the predictions; train = all rows - test."""
+    n_test = float(s1.groupby(["model", "fold_id"]).size().mean())
+    return int(round(n_rows - n_test)), int(round(n_test))
+
+
+def _write(tabs: dict, tag_dir: Path) -> None:
+    out = tag_dir / "tables"
+    out.mkdir(exist_ok=True)
+    for name, t in tabs.items():
+        if not t.empty:
+            t.to_csv(out / f"{name}.csv", index=name in _INDEXED)
+
+
+def _concat(frames: list[pd.DataFrame]) -> pd.DataFrame:
+    frames = [f for f in frames if not f.empty]
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+
+
+def build_report(tag: str, results_dir: str | Path, period_of_row: pd.Series,
+                 reference_tag: str = "main", n_boot: int = 2000) -> dict[str, pd.DataFrame]:
+    """Build the tables/figures for the schemes present in results/{tag}; returns the tables.
+
+    The control (best GBDT by mean S1 RMSE) is read from `reference_tag` (the tag itself
+    when it equals `tag`).
+    """
+    root = Path(results_dir)
+    tag_dir = root / tag
+    metrics = load_metrics(tag_dir)
+    ref = metrics if reference_tag == tag else load_metrics(root / reference_tag)
+    control = st.best_gbdt(ref)
+    schemes, tabs, tests = set(metrics["scheme"]), {}, []
+    has_size = bool(metrics["size"].notna().any())
+    s1 = load_preds(tag_dir, metrics, "S1") if "S1" in schemes else pd.DataFrame()
+    s2 = load_preds(tag_dir, metrics, "S2") if "S2" in schemes else pd.DataFrame()
+    if "S1" in schemes:
+        tabs["s1_summary"], tabs["mean_ranks"] = s1_summary(metrics), mean_ranks_table(metrics)
+        tests.append(_s1_tests(metrics, control, *_n_train_test(s1, len(period_of_row))))
+    if "S2" in schemes:
+        tabs["s2_by_period"] = by_period(metrics, "S2")
+        if has_size:
+            tabs["s2_by_size"] = s2_by_size(metrics)
+        pooled, tabs["s2_tests_by_period"] = _s2_tests(s2, control, n_boot, period_of_row)
+        tests.append(pooled)
+    if "S3" in schemes:
+        tabs["s3_by_period"] = by_period(metrics, "S3")
+    if {"S1", "S2"} <= schemes and not has_size:
+        tabs["delta_p"] = _delta_table(s1, s2, period_of_row)
+        tabs["delta_p_tests"] = _delta_tests(s1, s2, control, n_boot, period_of_row)
+    tabs["tests"] = _concat(tests)
+    _write(tabs, tag_dir)
+    _figures(tag_dir, tabs)
+    return tabs

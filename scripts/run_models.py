@@ -55,14 +55,16 @@ def main() -> None:
     a = ap.parse_args()
     cfg = yaml.safe_load((ROOT / "config" / "config.yaml").read_text(encoding="utf-8"))
     models = MODELS if a.models == "all" else a.models.split(",")
-    schemes = set(a.schemes.split(","))
+    schemes = {x.strip() for x in a.schemes.split(",")}
+    if schemes - {"S1", "S2", "S3"}:
+        raise SystemExit(f"unknown schemes: {sorted(schemes - {'S1', 'S2', 'S3'})}")
     df = clean(load_raw(ROOT / cfg["paths"]["raw_sav"], cfg["raw_sha256"]))
     folds, folds_hash = load_folds(ROOT / "results" / "folds.json")
     folds = [f for f in folds if f.scheme in schemes]
     out = ROOT / "results"
     out.mkdir(exist_ok=True)
     (out / "environment.json").write_text(json.dumps(environment(), indent=2) + "\n", encoding="utf-8")
-    run(df, folds, folds_hash, models, out, a.n_trials or cfg["n_trials"], tag=a.tag)
+    run(df, folds, folds_hash, models, out, cfg["n_trials"] if a.n_trials is None else a.n_trials, tag=a.tag)
 
 
 if __name__ == "__main__":

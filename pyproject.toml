@@ -1,0 +1,43 @@
+[project]
+name = "tfmshift"
+version = "0.1.0"
+description = "GBDTs vs tabular foundation models under temporal shift (PHQ-8 regression)"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pandas",
+    "pyreadstat",
+    "scikit-learn",
+    "xgboost",
+    "lightgbm",
+    "catboost",
+    "optuna",
+    "tabpfn",
+    "tabicl",
+    "shap",
+    "scipy",
+    "matplotlib",
+    "pyyaml",
+    "pytest",
+    "torch",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tfmshift"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true

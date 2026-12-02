@@ -1,0 +1,14 @@
+paths:
+  raw_sav: data/raw/MH pre during post pandemic data.sav
+  raw_sps: data/raw/MH pre during post pandemic syntax.sps
+  analytic_csv: data/processed/analytic.csv
+  data_report: results/data_report.json
+  cache_dir: results/cache
+raw_sha256: c02e683147eae4312f182ea69a695d3c33fabbdfd4da2b0b68d7b8cf059aefe0
+raw_sps_sha256: 1c094539b97218501816cdd12c647c8ab48fd86deed2c2762733c21ca7ea6299
+seeds:
+  model: 42
+  s1: [0, 1, 2, 3, 4]
+  sens1_subsample: [0, 1, 2]
+n_trials: 30
+n_boot: 2000

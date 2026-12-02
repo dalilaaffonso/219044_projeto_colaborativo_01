@@ -21,5 +21,7 @@ else
   run run_models scripts/run_models.py --models all --tag main
   run generate_report scripts/generate_report.py --tag main
   run run_sensitivity scripts/run_sensitivity.py
+  run report_sens1 scripts/generate_report.py --tag sens1 --reference-tag main
+  run report_sens2 scripts/generate_report.py --tag sens2 --reference-tag main
   echo "Done. Tables in results/main/tables"
 fi

@@ -135,3 +135,17 @@ def test_period_coverage_checked(tmp_path):
     _write_tag(tmp_path, "main")
     with pytest.raises(ValueError, match="period_of_row misses"):
         build_report("main", tmp_path, _period().iloc[:-5], "main", n_boot=50)
+
+
+def test_sens_learning_curve_includes_full_level(tmp_path):
+    _write_tag(tmp_path, "main")
+    _write_tag(tmp_path, "sens1", sens=True)
+    before = (tmp_path / "sens1" / "metrics.csv").read_bytes()
+    tabs = build_report("sens1", tmp_path, _period(), "main", n_boot=100)
+    t = pd.read_csv(tmp_path / "sens1" / "tables" / "s2_by_size.csv", index_col=0)
+    n_full = float(round(np.mean([N - (_period() == p).sum() for p in (1, 2, 3)])))
+    assert set(t.index) == set(MODELS) and list(t.columns) == ["30.0", str(n_full)]
+    assert t.notna().all().all()
+    tests = pd.read_csv(tmp_path / "sens1" / "tables" / "tests.csv")
+    assert (tests["size"] == 30).all()  # bootstrap tests unaffected by the full level
+    assert (tmp_path / "sens1" / "metrics.csv").read_bytes() == before

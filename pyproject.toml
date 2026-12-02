@@ -33,6 +33,12 @@ packages = ["src/tfmshift"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+filterwarnings = [
+    # third-party noise only: tabpfn deprecation shim hit by inspect, HF cache without symlinks (Windows)
+    "ignore:Importing from .tabpfn.model.loading. is deprecated:DeprecationWarning",
+    "ignore:.huggingface_hub. cache-system uses symlinks:UserWarning",
+]
+markers = ["gpu: needs a CUDA GPU (tabular foundation models)"]
 
 [tool.uv.sources]
 torch = { index = "pytorch-cu128" }

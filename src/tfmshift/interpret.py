@@ -15,9 +15,11 @@ from sklearn.inspection import permutation_importance
 
 from tfmshift.data import PREDICTORS, TARGET
 from tfmshift.folds import Fold
-from tfmshift.models import make_estimator
+from tfmshift.models import CLASSIC, make_estimator
 from tfmshift.tfm import TFM, make_tfm
 
+DEFAULT_METRICS = Path(__file__).resolve().parents[2] / "results" / "main" / "metrics.csv"  # repo root, not CWD
+IMPORTANCE_MODELS = [m for m in CLASSIC + TFM if m != "dummy"]  # permutation importance: every model
 PD_GRIDS = {"GADTotal": np.arange(0, 22), "PSSTotal": np.arange(0, 41)}
 
 
@@ -55,7 +57,7 @@ def _fitted(model_name, params, train, features, allow_cpu=False):
 
 
 def permutation_by_fold(model_name: str, df: pd.DataFrame, folds_s2: list[Fold], n_repeats: int = 10,
-                        seed: int = 42, metrics_path: str | Path = "results/main/metrics.csv",
+                        seed: int = 42, metrics_path: str | Path = DEFAULT_METRICS,
                         features: list[str] = PREDICTORS, allow_cpu: bool = False) -> pd.DataFrame:
     """Predictive permutation importance (increase in RMSE) on each S2 test set.
 
@@ -75,7 +77,7 @@ def permutation_by_fold(model_name: str, df: pd.DataFrame, folds_s2: list[Fold],
 
 
 def shap_best_gbdt(df: pd.DataFrame, folds_s2: list[Fold], model_name: str | None = None,
-                   metrics_path: str | Path = "results/main/metrics.csv",
+                   metrics_path: str | Path = DEFAULT_METRICS,
                    features: list[str] = PREDICTORS) -> pd.DataFrame:
     """Mean |TreeSHAP| per feature and S2 fold on the test rows (predictive attribution, not causal).
 

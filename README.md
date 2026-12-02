@@ -86,6 +86,22 @@ In `metrics.csv`, `fit_seconds` = Optuna tuning time + final refit for classic m
 
 The complete lock is in `uv.lock`.
 
+## Notes on the statistics and the numbers
+
+- **Confirmatory family and control.** Holm is applied over the two foundation models against one control (the best GBDT by mean
+  S1 RMSE, chosen post hoc): within S1, within pooled S2 (per size/seed group), within each period of the per-period S2 tables, and for the
+  Delta_p tests. Other models keep their raw p-values (`p_holm` empty, `family = exploratory`). `tests_by_control.csv` repeats the
+  confirmatory tests with each of XGBoost, LightGBM and CatBoost as control (robustness to the choice); `generate_report.py --control NAME` overrides the control.
+- **Pooled S2 bootstrap.** The pooled S2 bootstrap resamples test rows across periods (not stratified by period) and is descriptive;
+  the H2 mean-Delta_p bootstrap resamples rows within each period.
+- **Bootstrap p floor.** With `n_boot = 2000` the smallest attainable bootstrap p-value is about 0.001 (`2 (0 + 1) / (2000 + 1)`).
+- **Pooled vs per-period RMSE.** The pooled S2 RMSE is not the mean of the per-period RMSEs (`s2_by_period.csv` has a `mean` column for the latter).
+- **Learning curve.** The "full" level of `learning_curve.png` is plotted at the mean S2 `n_train` (all rows minus the held-out period), averaged over periods.
+- **GPU memory.** `gpu_peak_mb` counts only the PyTorch allocator (not other CUDA allocations or driver overhead).
+- **Fit time.** `fit_seconds` includes Optuna tuning for the classic models; it is the fit alone for the foundation models.
+- **Determinism.** Results are bit-reproducible only on the same hardware and thread count: LightGBM runs with `n_jobs=-1`
+  and the foundation models run on CUDA, so floating-point reductions can differ between machines.
+
 ## Outputs layout
 
 ```
@@ -101,7 +117,7 @@ docs/tfm-versions.md exact foundation-model versions, checkpoints and licenses
 
 ## Results
 
-The main tables are in `results/main/tables/` (`s1_summary.csv`, `s2_by_period.csv`, `s2_tests_by_period.csv`,
+The main tables are in `results/main/tables/` (`s1_summary.csv`, `s2_by_period.csv`, `tests_by_control.csv`, `s2_tests_by_period.csv`,
 `s3_by_period.csv`, `delta_p.csv`, `delta_p_tests.csv`, `mean_ranks.csv`, `tests.csv`) and figures in `results/main/figures/`.
 The interpretation is in the paper, not here.
 

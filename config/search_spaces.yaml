@@ -1,0 +1,44 @@
+# Single source of truth for the Optuna search spaces (fixed before any run).
+# Spec types: int {low, high} | loguniform {low, high} | float {low, high} | categorical {choices}.
+# Read by src/tfmshift/tuning.py; checked by tests/test_tuning.py.
+dummy: {}   # no tuning (DummyRegressor(strategy="mean"))
+ridge:
+  alpha: {type: loguniform, low: 1.0e-3, high: 1.0e+3}
+rf:
+  n_estimators: {type: int, low: 200, high: 800}
+  # "max_depth in [3, 20] or None": encoded as a flag + an int. When max_depth_none is
+  # true, max_depth is ignored (unlimited depth); make_estimator applies this rule.
+  max_depth_none: {type: categorical, choices: [true, false]}
+  max_depth: {type: int, low: 3, high: 20}
+  min_samples_leaf: {type: int, low: 1, high: 20}
+  max_features: {type: float, low: 0.3, high: 1.0}
+xgboost:
+  n_estimators: {type: int, low: 200, high: 1500}
+  learning_rate: {type: loguniform, low: 0.01, high: 0.3}
+  max_depth: {type: int, low: 3, high: 10}
+  subsample: {type: float, low: 0.5, high: 1.0}
+  colsample_bytree: {type: float, low: 0.5, high: 1.0}
+  reg_lambda: {type: loguniform, low: 1.0e-3, high: 10.0}
+  min_child_weight: {type: int, low: 1, high: 50}
+lightgbm:
+  n_estimators: {type: int, low: 200, high: 1500}
+  learning_rate: {type: loguniform, low: 0.01, high: 0.3}
+  num_leaves: {type: int, low: 15, high: 255}   # replaces depth; max_depth stays -1
+  subsample: {type: float, low: 0.5, high: 1.0}  # bagging_fraction (subsample_freq=1 fixed)
+  colsample_bytree: {type: float, low: 0.5, high: 1.0}
+  reg_lambda: {type: loguniform, low: 1.0e-3, high: 10.0}
+  min_child_samples: {type: int, low: 1, high: 50}   # = min_data_in_leaf
+catboost:
+  # min_data_in_leaf is NOT tuned: it is invalid with the default SymmetricTree grow policy.
+  iterations: {type: int, low: 200, high: 1500}
+  learning_rate: {type: loguniform, low: 0.01, high: 0.3}
+  depth: {type: int, low: 3, high: 10}
+  subsample: {type: float, low: 0.5, high: 1.0}   # needs bootstrap_type=Bernoulli (fixed)
+  rsm: {type: float, low: 0.5, high: 1.0}         # column sampling
+  l2_leaf_reg: {type: loguniform, low: 1.0e-3, high: 10.0}
+mlp:
+  # tuples are encoded as strings (Optuna categorical); make_estimator parses them.
+  hidden_layer_sizes: {type: categorical, choices: ["64", "128", "64-64", "128-64"]}
+  alpha: {type: loguniform, low: 1.0e-5, high: 1.0e-1}
+  learning_rate_init: {type: loguniform, low: 1.0e-4, high: 1.0e-2}
+  # fixed (not tuned): max_iter=500, early_stopping=True

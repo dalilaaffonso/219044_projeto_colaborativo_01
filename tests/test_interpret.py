@@ -95,3 +95,46 @@ def test_default_metrics_path_is_repo_root_not_cwd():
         assert inspect.signature(fn).parameters["metrics_path"].default == DEFAULT_METRICS
     assert Path(DEFAULT_METRICS).is_absolute()
     assert Path(DEFAULT_METRICS).parts[-3:] == ("results", "main", "metrics.csv")
+
+
+def _fit_xgb(tiny):
+    df, folds = tiny
+    f = folds[0]
+    est = make_estimator("xgboost", XGB, seed=42).fit(df.iloc[f.train][PREDICTORS], df.iloc[f.train][TARGET].to_numpy())
+    return est, df.iloc[f.test][PREDICTORS], df.iloc[f.test][TARGET].to_numpy()
+
+
+@pytest.mark.parametrize("batched", [False, True])
+def test_custom_permutation_equals_sklearn(tiny, batched):
+    from sklearn.inspection import permutation_importance
+    from tfmshift.interpret import permutation_importance_rmse
+    est, X, y = _fit_xgb(tiny)
+    ref = permutation_importance(est, X, y, n_repeats=4, random_state=42,
+                                 scoring="neg_root_mean_squared_error")
+    got = permutation_importance_rmse(est, X, y, n_repeats=4, seed=42, batched=batched, chunk_rows=3 * len(X))
+    assert np.allclose(got["importance_mean"], ref.importances_mean, atol=1e-12)
+    assert np.allclose(got["importance_std"], ref.importances_std, atol=1e-12)
+
+
+def test_batched_pd_equals_unbatched(tiny):
+    df, _ = tiny
+    a = partial_dependence_grid(make_estimator("xgboost", XGB), df, "GADTotal", PD_GRIDS["GADTotal"])
+    b = partial_dependence_grid(make_estimator("xgboost", XGB), df, "GADTotal", PD_GRIDS["GADTotal"],
+                                batched=True, chunk_rows=5 * len(df))
+    assert np.allclose(a["mean_prediction"], b["mean_prediction"], atol=1e-12)
+
+
+@pytest.mark.gpu
+def test_tabicl_batched_equals_per_copy():
+    import torch
+    if not torch.cuda.is_available():
+        pytest.skip("needs CUDA")
+    from tfmshift.interpret import permutation_importance_rmse
+    from tfmshift.tfm import make_tfm
+    from test_tfm import _synthetic
+    X, y = _synthetic(260)
+    est = make_tfm("tabicl_v2").fit(X.iloc[:200], y[:200])
+    Xt, yt = X.iloc[200:], y[200:]
+    a = permutation_importance_rmse(est, Xt, yt, n_repeats=3, batched=False)
+    b = permutation_importance_rmse(est, Xt, yt, n_repeats=3, batched=True, chunk_rows=4 * len(Xt))
+    assert np.abs(a["importance_mean"] - b["importance_mean"]).max() < 1e-5

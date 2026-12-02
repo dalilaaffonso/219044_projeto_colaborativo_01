@@ -12,6 +12,11 @@ uv run python scripts/read_data.py       # verifies raw SHA-256, writes data/pro
 uv run pytest -v                         # tests
 ```
 
+Run the experiment (resumable; skips recorded model/fold pairs, refuses changed folds):
+`uv run python scripts/run_models.py --models all --tag main` (options `--schemes`, `--n-trials`). In `metrics.csv`,
+`fit_seconds` = Optuna tuning time + final refit for classic models, and the fit alone for the (untuned) foundation
+models, whose inference cost shows up in `predict_seconds`.
+
 Coming: scripts for folds/benchmark, tuning, SHAP and sensitivity analyses.
 
 ## Data

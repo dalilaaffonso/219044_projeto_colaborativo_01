@@ -1,0 +1,5 @@
+* text=auto
+results/*.json -text
+*.csv -text
+*.sav binary
+*.xlsx binary

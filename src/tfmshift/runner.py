@@ -23,6 +23,13 @@ METRIC_COLUMNS = ["tag", "model", "fold_id", "scheme", "test_period", "rmse", "m
                   "fit_seconds", "predict_seconds", "gpu_peak_mb", "n_trials", "params_json", "folds_hash"]
 
 
+def environment_path(results_dir: Path, tag: str) -> Path:
+    """Where the environment record of a run lives: results/environment.json for the main run
+    (keeps the committed path), results/{tag}/environment.json for every other tag."""
+    results_dir = Path(results_dir)
+    return results_dir / "environment.json" if tag == "main" else results_dir / tag / "environment.json"
+
+
 def _load_done(metrics_path: Path, folds_hash: str) -> set[tuple[str, str]]:
     if not metrics_path.exists() or metrics_path.stat().st_size == 0:
         return set()

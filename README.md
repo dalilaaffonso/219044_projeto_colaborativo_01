@@ -18,7 +18,8 @@ Course project, UFJF 219044 (Introduction to Data Science).
 
 ```bash
 uv sync                      # installs the locked environment (uv.lock)
-uv run pytest -v             # tests (GPU tests are marked `gpu`; deselect with -m "not gpu" on CPU-only machines)
+uv run pytest -m "not gpu"   # tests; on CPU-only machines use this form (GPU tests are marked `gpu`)
+uv run pytest -v             # all tests, including the GPU ones
 ```
 
 Full pipeline (read data, make folds, run all models, report, sensitivity analyses):
@@ -47,9 +48,10 @@ The steps, each also runnable alone:
 |------|---------|--------|
 | 1 | `uv run python scripts/read_data.py` | `data/processed/analytic.csv`, `results/data_report.json` (verifies the raw SHA-256) |
 | 2 | `uv run python scripts/make_folds.py` | `results/folds.json` (deterministic outer folds S1, S2, S3) |
-| 3 | `uv run python scripts/run_models.py --models all --tag main` | `results/main/metrics.csv`, `results/main/preds/`, `results/environment.json` |
+| 3 | `uv run python scripts/run_models.py --models all --tag main` | `results/main/metrics.csv`, `results/main/preds/`, `results/environment.json` (other tags: `results/{tag}/environment.json`) |
 | 4 | `uv run python scripts/generate_report.py --tag main` | `results/main/tables/`, `results/main/figures/` |
 | 5 | `uv run python scripts/run_sensitivity.py` | `results/sens1`, `sens2`, `sens3`, `interpret` (options `--which`, `--models`, `--n-trials`) |
+| 6 | `uv run python scripts/generate_report.py --tag sens1 --reference-tag main` (same for `sens2`) | `results/sens1/tables/`, `results/sens2/tables/` |
 
 `run_models.py` is resumable (skips recorded model/fold pairs) and refuses to run if `results/folds.json` changed.
 In `metrics.csv`, `fit_seconds` = Optuna tuning time + final refit for classic models, and the fit alone for the
@@ -93,7 +95,7 @@ config/              config.yaml, search_spaces.yaml
 results/folds.json   outer folds
 results/main/        metrics.csv, preds/, tables/, figures/   (main experiment)
 results/sens1..3/    sensitivity analyses;  results/interpret/  SHAP / importance
-results/environment.json, results/data_report.json, results/logs/
+results/environment.json (main run; other tags keep theirs in results/{tag}/environment.json), results/data_report.json, results/logs/
 docs/tfm-versions.md exact foundation-model versions, checkpoints and licenses
 ```
 

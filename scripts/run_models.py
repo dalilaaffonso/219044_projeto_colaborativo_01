@@ -16,7 +16,7 @@ import yaml
 
 from tfmshift.data import clean, load_raw
 from tfmshift.folds import load_folds
-from tfmshift.runner import MODELS, run
+from tfmshift.runner import MODELS, environment_path, run
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = ["torch", "scikit-learn", "xgboost", "lightgbm", "catboost", "optuna", "tabpfn", "tabicl",
@@ -63,7 +63,9 @@ def main() -> None:
     folds = [f for f in folds if f.scheme in schemes]
     out = ROOT / "results"
     out.mkdir(exist_ok=True)
-    (out / "environment.json").write_text(json.dumps(environment(), indent=2) + "\n", encoding="utf-8")
+    env_path = environment_path(out, a.tag)
+    env_path.parent.mkdir(parents=True, exist_ok=True)
+    env_path.write_text(json.dumps(environment(), indent=2) + "\n", encoding="utf-8")
     run(df, folds, folds_hash, models, out, cfg["n_trials"] if a.n_trials is None else a.n_trials, tag=a.tag)
 
 

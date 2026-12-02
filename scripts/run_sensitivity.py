@@ -4,8 +4,8 @@ Usage: uv run python scripts/run_sensitivity.py                      # everythin
        uv run python scripts/run_sensitivity.py --which sens1,sens2 --models xgboost,ridge --n-trials 2
 
 sens1: S2 with training subsampled to 500/1000/2000 rows x seeds 0-2, tag "sens1". The "all rows"
-       level is NOT rerun: main S2 rows are copied to results/sens1/s2_full.csv with size = n_train
-       of each fold (the learning-curve code can concatenate them).
+       level is NOT rerun: report.build_report adds the reference tag's (main) S2 rows to the
+       learning curve (s2_by_size.csv, learning_curve.png) at size = mean S2 n_train.
 sens2: S2 without GADTotal/PSSTotal, tag "sens2".
 sens3: partial dependence (GAD 0..21, PSS 0..40) for the best GBDT and the 2 TFMs, fit on all rows.
        The best GBDT uses its most frequent tuned params across the S1 folds of main (no re-tuning).
@@ -44,12 +44,6 @@ def run_sens1(df, s2, models, n_trials):
     folds = [f for size in SIZES for seed in SEEDS for f in subsample_train(s2, size, seed)]
     h = save_folds(folds, RES / "sens1" / "folds.json")
     run(df, folds, h, models, RES, n_trials, tag="sens1")
-    main = pd.read_csv(MAIN)
-    n_train = {f.id: len(f.train) for f in s2}
-    full = main[main["scheme"] == "S2"].copy()
-    full["size"] = full["fold_id"].map(n_train)
-    full["subsample_seed"] = float("nan")
-    full.to_csv(RES / "sens1" / "s2_full.csv", index=False)
 
 
 def run_sens2(df, s2, models, n_trials):

@@ -27,7 +27,7 @@ import yaml  # noqa: E402
 from tfmshift.data import PREDICTORS, TARGET, clean, load_raw  # noqa: E402
 from tfmshift.environment import environment  # noqa: E402
 from tfmshift.folds import load_folds, save_folds  # noqa: E402
-from tfmshift.interpret import (IMPORTANCE_MODELS, PD_GRIDS, partial_dependence_grid, permutation_by_fold,  # noqa: E402
+from tfmshift.interpret import (BATCHED, IMPORTANCE_MODELS, PD_GRIDS, partial_dependence_grid, permutation_by_fold,  # noqa: E402
                                 shap_best_gbdt, subsample_train)
 from tfmshift.models import make_estimator  # noqa: E402
 from tfmshift.runner import MODELS, environment_path, run  # noqa: E402
@@ -79,7 +79,7 @@ def run_sens3(df):
     best = best_gbdt(main)
     ests = {best: make_estimator(best, most_frequent_params(main, best), seed=42)}
     ests.update({t: make_tfm(t, seed=42) for t in TFM})
-    out = pd.concat([partial_dependence_grid(e, df, feat, PD_GRIDS[feat]).assign(model=name)
+    out = pd.concat([partial_dependence_grid(e, df, feat, PD_GRIDS[feat], batched=name in BATCHED).assign(model=name)
                      for name, e in ests.items() for feat in PD_GRIDS], ignore_index=True)
     d = RES / "sens3"
     d.mkdir(parents=True, exist_ok=True)

@@ -35,3 +35,20 @@ Checked 2026-12-02 with tabpfn 10.3.0 and tabicl 2.2.0 (installed in `.venv`).
 ## Settings used for both
 In-context, default inference settings, no fine-tuning, no changed ensembles; context = whole fold training set; seed 42; CUDA required
 (`make_tfm` raises `RuntimeError("CUDA required ...")` otherwise; `allow_cpu=True` only for tests).
+
+## Inference speed for permutation importance and partial dependence (I5, measured 2026-12-02)
+Fold S2-p1 (3786 context rows, 492 test rows), RTX 3060 12 GB shared with a running job; scratch script not committed.
+
+| Model | Option | Predict time | Max abs diff vs default (PHQ points) |
+|-------|--------|--------------|--------------------------------------|
+| TabPFN v2 | default | 4.2-4.6 s | 0 |
+| TabPFN v2 | `fit_mode="fit_with_cache"` | 8.5 s (peak 18.6 GB, spills over 12 GB) | 0.0068 |
+| TabPFN v2 | default, 10 copies in one call (4920 rows) | 96 s (vs ~44 s for 10 calls) | 0.0080 |
+| TabICL v2 | default | 0.86-1.08 s | 0 |
+| TabICL v2 | `kv_cache=True` | 0.12 s | 0.0029 |
+| TabICL v2 | default, 10 copies in one call (4920 rows) | 1.57 s (0.16 s per copy) | 0.0 (exact) |
+
+Ruling R17 (estimand kept exact): TabPFN v2 uses plain default per-copy predicts (no cache, no batching; the fitted model is reused across
+repeats of a fold, about 1.3-2 h in total); TabICL v2 predicts permuted copies / PD grid copies in exact batched calls, chunked to 10,000 rows per call
+(`interpret.CHUNK_ROWS`). Permutation definition unchanged for every model: 10 repeats, seed 42, importance = RMSE(permuted) - RMSE(baseline),
+reproducing sklearn's random stream (tests compare against `sklearn.inspection.permutation_importance`).

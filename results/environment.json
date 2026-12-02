@@ -1,0 +1,22 @@
+{
+  "python": "3.12.10",
+  "packages": {
+    "torch": "2.11.0+cu128",
+    "scikit-learn": "1.9.1",
+    "xgboost": "3.4.1",
+    "lightgbm": "4.7.0",
+    "catboost": "1.2.10",
+    "optuna": "5.1.0",
+    "tabpfn": "10.3.0",
+    "tabicl": "2.2.0",
+    "pandas": "3.1.2",
+    "numpy": "2.5.5"
+  },
+  "gpu": {
+    "name": "NVIDIA GeForce RTX 3060",
+    "driver": "621.01"
+  },
+  "cuda_version": "12.8",
+  "cpu_count": 12,
+  "os": "Windows-11-10.0.26300-SP0"
+}

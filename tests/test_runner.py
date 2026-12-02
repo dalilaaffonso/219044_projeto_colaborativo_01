@@ -143,3 +143,13 @@ def test_environment_path_main_keeps_committed_location(tmp_path):
 @pytest.mark.parametrize("tag", ["quick", "sens1", "sens2"])
 def test_environment_path_other_tags_are_per_tag(tmp_path, tag):
     assert environment_path(tmp_path, tag) == tmp_path / tag / "environment.json"
+
+
+def test_missing_folds_hash_counts_as_mismatch(tiny, tmp_path):
+    df, folds = tiny
+    run(df, folds, "h1", ["dummy"], tmp_path, n_trials=2, tag="t")
+    m = _metrics(tmp_path)
+    m.loc[0, "folds_hash"] = np.nan
+    m.to_csv(tmp_path / "t" / "metrics.csv", index=False)
+    with pytest.raises(ValueError, match="folds hash changed"):
+        run(df, folds, "h1", ["dummy"], tmp_path, n_trials=2, tag="t")

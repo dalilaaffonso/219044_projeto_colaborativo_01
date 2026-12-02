@@ -76,9 +76,11 @@ def s1_summary(metrics: pd.DataFrame) -> pd.DataFrame:
 
 
 def by_period(metrics: pd.DataFrame, scheme: str) -> pd.DataFrame:
-    """model x test_period mean RMSE (mean over subsample size/seed when present)."""
-    s = metrics[metrics["scheme"] == scheme]
-    return s.pivot_table(index="model", columns="test_period", values="rmse", aggfunc="mean")
+    """model x test_period mean RMSE (mean over subsample size/seed when present) + `mean` over periods."""
+    s = metrics[metrics["scheme"] == scheme].assign(test_period=lambda d: d["test_period"].astype(int))
+    t = s.pivot_table(index="model", columns="test_period", values="rmse", aggfunc="mean")
+    t["mean"] = t.mean(axis=1)
+    return t
 
 
 def s2_by_size(metrics: pd.DataFrame) -> pd.DataFrame:
@@ -107,12 +109,18 @@ def mean_ranks_table(metrics: pd.DataFrame) -> pd.DataFrame:
 
 
 def _finish(df: pd.DataFrame, family: list[str]) -> pd.DataFrame:
-    """Holm within each family (columns in `family`) and the practical-relevance flag."""
+    """Holm and the practical-relevance flag.
+
+    Spec (T09 sec. 5): Holm over the p-values of each foundation model against ONE control, so the
+    confirmatory family is the TFMs only, within each group of columns `family`. Every other model
+    keeps its p_raw (p_holm = NaN) and is labelled exploratory in column `family`.
+    """
     if df.empty:
         return df
     df = df.copy()
+    df["family"] = np.where(df["model"].isin(TFMS), "confirmatory", "exploratory")
     df["p_holm"] = np.nan
-    for _, grp in df.groupby(family, dropna=False):
+    for _, grp in df[df["family"] == "confirmatory"].groupby(family, dropna=False):
         adj = st.holm({i: df.at[i, "p_raw"] for i in grp.index})
         for i, v in adj.items():
             df.at[i, "p_holm"] = v
@@ -120,10 +128,14 @@ def _finish(df: pd.DataFrame, family: list[str]) -> pd.DataFrame:
     return df
 
 
-def _s1_tests(metrics, control, n_train, n_test) -> pd.DataFrame:
+def _others(wide, control, only):
+    return [c for c in wide.columns if c not in (control, "dummy") and (only is None or c in only)]
+
+
+def _s1_tests(metrics, control, n_train, n_test, only=None) -> pd.DataFrame:
     wide = metrics[metrics["scheme"] == "S1"].pivot(index="fold_id", columns="model", values="rmse")
     rows = []
-    for m in [c for c in wide.columns if c not in (control, "dummy")]:
+    for m in _others(wide, control, only):
         d = (wide[m] - wide[control]).dropna().to_numpy()
         if len(d) < len(wide):
             warnings.warn(f"S1 test {m} vs {control}: only {len(d)} of {len(wide)} folds have both "
@@ -136,9 +148,9 @@ def _s1_tests(metrics, control, n_train, n_test) -> pd.DataFrame:
     return _finish(pd.DataFrame(rows), ["scheme"])
 
 
-def _boot_family(y, wide, control, n_boot, meta) -> list[dict]:
+def _boot_family(y, wide, control, n_boot, meta, only=None) -> list[dict]:
     rows = []
-    for m in [c for c in wide.columns if c not in (control, "dummy")]:
+    for m in _others(wide, control, only):
         d, lo, hi, p = st.paired_bootstrap(y, wide[m], wide[control], n_boot, 42, return_p=True)
         rows.append({**meta, "control": control, "model": m, "diff": d, "ci_low": lo,
                      "ci_high": hi, "p_raw": p, "n": len(y),
@@ -163,7 +175,7 @@ def _wide(g: pd.DataFrame):
     return y.to_numpy(), full
 
 
-def _s2_tests(s2, control, n_boot, period_of_row):
+def _s2_tests(s2, control, n_boot, period_of_row, only=None, by_period=True):
     pooled, per_period = [], []
     for meta, g in _groups(s2):
         y, w = _wide(g)
@@ -171,12 +183,12 @@ def _s2_tests(s2, control, n_boot, period_of_row):
             warnings.warn(f"S2 tests skipped for group {meta}: control {control} has no complete "
                           "predictions", stacklevel=2)
             continue
-        pooled += _boot_family(y, w, control, n_boot, {"scheme": "S2", **meta})
+        pooled += _boot_family(y, w, control, n_boot, {"scheme": "S2", **meta}, only)
         per = period_of_row.reindex(w.index).to_numpy()
-        for p in np.unique(per):
+        for p in np.unique(per) if by_period else []:
             sel = per == p
             per_period += _boot_family(y[sel], w[sel], control, n_boot,
-                                       {"scheme": "S2", **meta, "period": int(p)})
+                                       {"scheme": "S2", **meta, "period": int(p)}, only)
     fam = ["scheme", "size", "subsample_seed"]
     return _finish(pd.DataFrame(pooled), fam), _finish(pd.DataFrame(per_period), fam + ["period"])
 
@@ -199,21 +211,36 @@ def _delta_tests(s1, s2, control, n_boot, period_of_row) -> pd.DataFrame:
             sel = per == p
             ids = w2.index[sel]
             d, lo, hi, pv = st.paired_bootstrap_delta(y[sel], *args(ids), n_boot, 42, return_p=True)
-            rows.append({"control": control, "model": m, "period": int(p), "family": "per_period",
+            rows.append({"control": control, "model": m, "period": int(p), "estimand": "per_period",
                          "diff": d, "ci_low": lo, "ci_high": hi, "p_raw": pv, "n": len(ids),
                          "method": est})
         d, lo, hi, pv = st.paired_bootstrap_delta_mean(y, per, *args(w2.index), n_boot, 42,
                                                        return_p=True)
-        rows.append({"control": control, "model": m, "period": "mean", "family": "H2_mean",
+        rows.append({"control": control, "model": m, "period": "mean", "estimand": "H2_mean",
                      "diff": d, "ci_low": lo, "ci_high": hi, "p_raw": pv, "n": len(y),
                      "method": "mean over periods of " + est + "; rows resampled within period"})
-    return _finish(pd.DataFrame(rows), ["control", "family"])
+    return _finish(pd.DataFrame(rows), ["control", "estimand", "period"])
 
 
 def _delta_table(s1, s2, period_of_row) -> pd.DataFrame:
     r1 = {m: st.rmse_s1_by_period(g, period_of_row) for m, g in s1.groupby("model")}
     r2 = {m: st.rmse_by_period(g, period_of_row) for m, g in s2.groupby("model")}
     return st.delta_p(pd.DataFrame(r2).T, pd.DataFrame(r1).T)
+
+
+def _tests_by_control(metrics, s1, s2, n_boot, period_of_row, has_size, n_rows) -> pd.DataFrame:
+    """Confirmatory tests (2 TFMs, Holm over the 2 within each control) for each GBDT as control."""
+    parts = []
+    for ctrl in [g for g in GBDTS if g in set(metrics["model"])]:
+        if not s1.empty:
+            parts.append(_s1_tests(metrics, ctrl, *_n_train_test(s1, n_rows), only=TFMS))
+        if not s2.empty:
+            parts.append(_s2_tests(s2, ctrl, n_boot, period_of_row, only=TFMS, by_period=False)[0])
+        if not s1.empty and not s2.empty and not has_size:
+            dt = _delta_tests(s1, s2, ctrl, n_boot, period_of_row)
+            h2 = dt[dt["estimand"] == "H2_mean"].assign(scheme="H2_mean")
+            parts.append(h2.drop(columns="estimand"))
+    return _concat(parts)
 
 
 # --------------------------------------------------------------- figures
@@ -249,7 +276,8 @@ def _figures(tag_dir: Path, tabs: dict) -> None:
     for key, name, xlab in (("s2_by_period", "rmse_s2_by_period.png", "Test period (S2)"),
                             ("s3_by_period", "rmse_s3_by_period.png", "Test period (S3)")):
         if key in tabs:
-            _lines(tabs[key], fig_dir / name, xlab, "RMSE (PHQ-8 points)")
+            _lines(tabs[key].drop(columns="mean", errors="ignore"), fig_dir / name, xlab,
+                   "RMSE (PHQ-8 points)")
     if "delta_p" in tabs:
         _lines(tabs["delta_p"], fig_dir / "delta_p.png", "Held-out period p",
                "Δ_p = RMSE_S2(p) − RMSE_S1(p) (PHQ-8 points)", hline=0)
@@ -281,17 +309,20 @@ def _concat(frames: list[pd.DataFrame]) -> pd.DataFrame:
 
 
 def build_report(tag: str, results_dir: str | Path, period_of_row: pd.Series,
-                 reference_tag: str = "main", n_boot: int = 2000) -> dict[str, pd.DataFrame]:
+                 reference_tag: str = "main", n_boot: int = 2000,
+                 control: str | None = None) -> dict[str, pd.DataFrame]:
     """Build the tables/figures for the schemes present in results/{tag}; returns the tables.
 
-    The control (best GBDT by mean S1 RMSE) is read from `reference_tag` (the tag itself
-    when it equals `tag`).
+    The control is `control` if given, else the best GBDT by mean S1 RMSE read from
+    `reference_tag` (the tag itself when it equals `tag`). `tests_by_control.csv` repeats the
+    confirmatory tests (S1, pooled S2, H2 mean) with each GBDT as control (robustness to the
+    post hoc choice of the control).
     """
     root = Path(results_dir)
     tag_dir = root / tag
     metrics = load_metrics(tag_dir)
     ref = metrics if reference_tag == tag else load_metrics(root / reference_tag)
-    control = st.best_gbdt(ref)
+    control = control or st.best_gbdt(ref)
     if control not in set(metrics["model"]):
         raise ValueError(f"control {control} (from {reference_tag}) has no rows in tag {tag}")
     schemes, tabs, tests = set(metrics["scheme"]), {}, []
@@ -306,7 +337,8 @@ def build_report(tag: str, results_dir: str | Path, period_of_row: pd.Series,
         tabs["s1_summary"], tabs["mean_ranks"] = s1_summary(metrics), mean_ranks_table(metrics)
         tests.append(_s1_tests(metrics, control, *_n_train_test(s1, len(period_of_row))))
     if "S2" in schemes:
-        tabs["s2_by_period"] = by_period(metrics, "S2")
+        if not has_size:  # sensitivity tags average over sizes: by-period views would mix them
+            tabs["s2_by_period"] = by_period(metrics, "S2")
         if has_size:
             full = full_level(ref, set(metrics["model"]), period_of_row)
             tabs["s2_by_size"] = s2_by_size(pd.concat([metrics, full], ignore_index=True))
@@ -321,6 +353,8 @@ def build_report(tag: str, results_dir: str | Path, period_of_row: pd.Series,
         tabs["delta_p"] = _delta_table(s1, s2, period_of_row)
         tabs["delta_p_tests"] = _delta_tests(s1, s2, control, n_boot, period_of_row)
     tabs["tests"] = _concat(tests)
+    tabs["tests_by_control"] = _tests_by_control(metrics, s1, s2, n_boot, period_of_row,
+                                                 has_size, len(period_of_row))
     _write(tabs, tag_dir)
     _figures(tag_dir, tabs)
     return tabs

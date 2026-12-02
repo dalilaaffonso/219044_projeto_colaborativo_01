@@ -42,7 +42,7 @@ def _load_done(metrics_path: Path, folds_hash: str) -> set[tuple[str, str]]:
         if cut == 0:
             return set()
     m = pd.read_csv(metrics_path, dtype={"folds_hash": str})
-    bad = set(m["folds_hash"].dropna().unique()) - {folds_hash}
+    bad = set(m["folds_hash"].fillna("<missing>").unique()) - {folds_hash}
     if bad:
         raise ValueError(f"folds hash changed: recorded {sorted(bad)} != current {folds_hash}; "
                          "use a new --tag or delete the old results")

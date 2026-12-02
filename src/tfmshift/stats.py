@@ -67,29 +67,68 @@ def paired_bootstrap(y, a, b, n_boot: int = 2000, seed: int = 42, return_p: bool
     return _summarize(point, boots, return_p)
 
 
+def _delta_boot(y, s2_a, s1_a, s2_b, s1_b, idx):
+    """(point, boots) of Delta_p(a) - Delta_p(b) on the rows `y` for the resample `idx`.
+
+    Delta(m) = RMSE(y, s2_m) - mean over reps r of RMSE(y, s1_m[:, r]); the RMSE of each
+    rep is taken on the resampled rows (same idx for every rep, model and scheme).
+    """
+    y = np.asarray(y, dtype=float)
+
+    def delta(s2, s1):
+        s1 = np.asarray(s1, dtype=float).reshape(len(y), -1)
+        sq2 = (y - np.asarray(s2, dtype=float)) ** 2
+        sq1 = (y[:, None] - s1) ** 2
+        point = np.sqrt(sq2.mean()) - np.sqrt(sq1.mean(axis=0)).mean()
+        boot = _boot_rmse(sq2, idx) - np.mean([_boot_rmse(sq1[:, r], idx) for r in range(sq1.shape[1])], axis=0)
+        return point, boot
+
+    (pa, ba), (pb, bb) = delta(s2_a, s1_a), delta(s2_b, s1_b)
+    return pa - pb, ba - bb
+
+
 def paired_bootstrap_delta(
     y, s2_a, s1_a, s2_b, s1_b, n_boot: int = 2000, seed: int = 42, return_p: bool = False
 ):
     """Delta_p(a) - Delta_p(b) on the rows of one period, one shared row resample.
 
-    Delta(m) = RMSE(y, s2_m) - RMSE(y, s1_m), where s1_m is the S1 prediction averaged over
-    the 5 repetitions per row (the bootstrap works at row level).
+    s1_* have shape (n_rows, n_reps) (1-D = one rep); the estimand is the one of delta_p.csv:
+    RMSE_S2(p) - mean over the S1 reps of the per-rep RMSE on the period-p rows.
     """
-    y = np.asarray(y, dtype=float)
-    sq = [(y - np.asarray(v, dtype=float)) ** 2 for v in (s2_a, s1_a, s2_b, s1_b)]
-    idx = _boot_index(len(y), n_boot, seed)
-    r = [_boot_rmse(s, idx) for s in sq]
-    boots = (r[0] - r[1]) - (r[2] - r[3])
-    m = [np.sqrt(s.mean()) for s in sq]
-    return _summarize((m[0] - m[1]) - (m[2] - m[3]), boots, return_p)
+    idx = _boot_index(len(np.asarray(y)), n_boot, seed)
+    point, boots = _delta_boot(y, s2_a, s1_a, s2_b, s1_b, idx)
+    return _summarize(point, boots, return_p)
+
+
+def paired_bootstrap_delta_mean(
+    y, period, s2_a, s1_a, s2_b, s1_b, n_boot: int = 2000, seed: int = 42,
+    return_p: bool = False,
+):
+    """Mean over periods of [Delta_p(a) - Delta_p(b)]; rows resampled within each period.
+
+    Period k uses the stream seed + k, so draw j of every period is paired across models.
+    """
+    y, period = np.asarray(y, dtype=float), np.asarray(period)
+    s1_a, s1_b = (np.asarray(v, dtype=float).reshape(len(y), -1) for v in (s1_a, s1_b))
+    s2_a, s2_b = np.asarray(s2_a, dtype=float), np.asarray(s2_b, dtype=float)
+    points, boots = [], []
+    for k, p in enumerate(np.unique(period)):
+        sel = period == p
+        idx = _boot_index(int(sel.sum()), n_boot, seed + k)
+        pt, bt = _delta_boot(y[sel], s2_a[sel], s1_a[sel], s2_b[sel], s1_b[sel], idx)
+        points.append(pt)
+        boots.append(bt)
+    return _summarize(float(np.mean(points)), np.mean(boots, axis=0), return_p)
 
 
 def holm(pvals: dict[str, float]) -> dict[str, float]:
-    """Holm step-down adjusted p-values (monotone, capped at 1)."""
-    order = sorted(pvals, key=pvals.get)
-    m, out, running = len(order), {}, 0.0
+    """Holm step-down adjusted p-values (monotone, capped at 1); NaN is propagated and excluded."""
+    valid = {k: v for k, v in pvals.items() if not np.isnan(v)}
+    order = sorted(valid, key=valid.get)
+    m, running = len(order), 0.0
+    out = {k: float("nan") for k in pvals}
     for i, k in enumerate(order):
-        running = max(running, min(1.0, (m - i) * pvals[k]))
+        running = max(running, min(1.0, (m - i) * valid[k]))
         out[k] = running
     return out
 

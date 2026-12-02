@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-  Reproduces the whole pipeline: read_data -> make_folds -> run_models -> generate_report -> run_sensitivity.
+  Reproduces the whole pipeline: read_data -> make_folds -> run_models -> generate_report -> run_sensitivity
+  -> report_sens1 -> report_sens2 (sensitivity reports against the main control).
 
 .PARAMETER Quick
   Smoke test only (CPU, minutes): models dummy,ridge,xgboost, schemes S1+S2, n_trials 2, tag "quick";

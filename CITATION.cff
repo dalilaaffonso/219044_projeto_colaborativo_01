@@ -12,5 +12,11 @@ version: 0.1.0
 date-released: "2026-12-02"
 license: MIT
 authors:
-  - name: "Pilar, Dalila, Iris — UFJF 219044 team"
+  # TODO family-names: add the surnames of the three authors (not known to the repo yet)
+  - given-names: "Pilar"
+    affiliation: "Universidade Federal de Juiz de Fora (UFJF)"
+  - given-names: "Dalila"
+    affiliation: "Universidade Federal de Juiz de Fora (UFJF)"
+  - given-names: "Iris"
+    affiliation: "Universidade Federal de Juiz de Fora (UFJF)"
 repository-code: "https://github.com/pilarcs/219044_fluxo_automatizado_saude"

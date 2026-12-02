@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Reproduces the whole pipeline: read_data -> make_folds -> run_models -> generate_report -> run_sensitivity.
+# Reproduces the whole pipeline: read_data -> make_folds -> run_models -> generate_report -> run_sensitivity
+#                                    -> report_sens1 -> report_sens2 (sensitivity reports against the main control).
 #   ./run_all.sh          full pipeline (needs an NVIDIA GPU with CUDA; ~2 h of compute on an RTX 3060)
 #   ./run_all.sh --quick  smoke test (CPU): models dummy,ridge,xgboost, schemes S1+S2, n_trials 2, tag "quick";
 #                         skips the sensitivity analyses (GPU). NOT the paper's results.

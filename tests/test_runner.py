@@ -5,7 +5,7 @@ import yaml
 
 from tfmshift.data import GROUP, PREDICTORS, TARGET
 from tfmshift.folds import Fold
-from tfmshift.runner import METRIC_COLUMNS, run
+from tfmshift.runner import METRIC_COLUMNS, environment_path, run
 from tfmshift.tuning import SPACES_PATH, tune
 
 from test_tuning import synth
@@ -134,3 +134,12 @@ def test_scheme_subset_then_all_no_duplicates(tiny, tmp_path):
     run(df, [s1, *folds], "h1", ["dummy"], tmp_path, n_trials=2, tag="t")
     m = _metrics(tmp_path)
     assert len(m) == 4 and not m.duplicated(["model", "fold_id"]).any()
+
+
+def test_environment_path_main_keeps_committed_location(tmp_path):
+    assert environment_path(tmp_path, "main") == tmp_path / "environment.json"
+
+
+@pytest.mark.parametrize("tag", ["quick", "sens1", "sens2"])
+def test_environment_path_other_tags_are_per_tag(tmp_path, tag):
+    assert environment_path(tmp_path, tag) == tmp_path / tag / "environment.json"

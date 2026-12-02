@@ -40,5 +40,7 @@ if ($Quick) {
     Write-Host "Quick mode: smoke test only, sensitivity analyses skipped. Tables in results/$tag/tables"
 } else {
     Invoke-Step "run_sensitivity" @("scripts/run_sensitivity.py")
+    Invoke-Step "report_sens1"    @("scripts/generate_report.py", "--tag", "sens1", "--reference-tag", "main")
+    Invoke-Step "report_sens2"    @("scripts/generate_report.py", "--tag", "sens2", "--reference-tag", "main")
     Write-Host "Done. Tables in results/main/tables"
 }

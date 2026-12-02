@@ -17,7 +17,7 @@ Checked 2026-12-02 with tabpfn 10.3.0 and tabicl 2.2.0 (installed in `.venv`).
   Source: https://huggingface.co/Prior-Labs/TabPFN-v2-reg/raw/main/LICENSE.txt (read 2026-12-02). Paragraph 10: if weights or a derived
   product are distributed/made available, include the license and display "Built with PriorLabs-TabPFN" on related documentation;
   internal benchmarking and testing are not restricted. No academic-use or publication restriction found. We do not redistribute weights;
-  acknowledging "Built with PriorLabs-TabPFN" in the repo/paper is a low-cost courtesy. (not legal advice)
+  acknowledging "Built with PriorLabs-TabPFN" in the repo/paper is a low-cost courtesy.
 - Package license: Apache-2.0 (`tabpfn-10.3.0.dist-info/METADATA`).
 
 ## TabICLv2 (regressor)

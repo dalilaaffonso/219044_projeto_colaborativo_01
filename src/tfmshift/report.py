@@ -86,6 +86,18 @@ def s2_by_size(metrics: pd.DataFrame) -> pd.DataFrame:
     return s.pivot_table(index="model", columns="size", values="rmse", aggfunc="mean")
 
 
+def full_level(ref: pd.DataFrame, models: set[str], period_of_row: pd.Series) -> pd.DataFrame:
+    """Reference-tag S2 rows as the "full" training size (learning curve only, no tests/preds).
+
+    size = mean over S2 folds of n_train (all rows minus the held-out period), the same for every row.
+    """
+    r = ref[(ref["scheme"] == "S2") & ref["model"].isin(models)].copy()
+    n_train = r["test_period"].map(lambda p: len(period_of_row) - int((period_of_row == p).sum()))
+    r["size"] = float(round(n_train.mean())) if len(r) else np.nan
+    r["subsample_seed"] = np.nan
+    return r
+
+
 def mean_ranks_table(metrics: pd.DataFrame) -> pd.DataFrame:
     wide = metrics[metrics["scheme"] == "S1"].pivot(index="fold_id", columns="model", values="rmse")
     ranks, stat, p = st.mean_ranks(wide.dropna())
@@ -296,7 +308,8 @@ def build_report(tag: str, results_dir: str | Path, period_of_row: pd.Series,
     if "S2" in schemes:
         tabs["s2_by_period"] = by_period(metrics, "S2")
         if has_size:
-            tabs["s2_by_size"] = s2_by_size(metrics)
+            full = full_level(ref, set(metrics["model"]), period_of_row)
+            tabs["s2_by_size"] = s2_by_size(pd.concat([metrics, full], ignore_index=True))
         pooled, tabs["s2_tests_by_period"] = _s2_tests(s2, control, n_boot, period_of_row)
         tests.append(pooled)
     if "S3" in schemes:

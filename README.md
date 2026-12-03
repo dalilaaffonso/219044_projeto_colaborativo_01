@@ -92,6 +92,11 @@ The complete lock is in `uv.lock`.
   S1 RMSE, chosen post hoc): within S1, within pooled S2 (per size/seed group), within each period of the per-period S2 tables, and for the
   Delta_p tests. Other models keep their raw p-values (`p_holm` empty, `family = exploratory`). `tests_by_control.csv` repeats the
   confirmatory tests with each of XGBoost, LightGBM and CatBoost as control (robustness to the choice); `generate_report.py --control NAME` overrides the control.
+- **Equivalence (TOST, D-016).** `p_tost` tests equivalence within ±1 PHQ point (`equivalence_margin`, the practical-relevance
+  threshold fixed in the protocol before any result); `p_tost_holm` uses the same confirmatory family as `p_holm`. Corrected t (S1):
+  max of the two one-sided corrected t-tests; bootstrap (S2, Delta_p): max of the +1-smoothed tail shares beyond ±margin, so
+  `p_tost < 0.05` matches a 90% percentile CI inside ±margin (the printed `ci_low`/`ci_high` are 95% CIs). The bootstrap p floor is
+  1/(n_boot+1). The TOST was added after the results were seen; the margin was not.
 - **Pooled S2 bootstrap.** The pooled S2 bootstrap resamples test rows across periods (not stratified by period) and is descriptive;
   the H2 mean-Delta_p bootstrap resamples rows within each period.
 - **Bootstrap p floor.** With `n_boot = 2000` the smallest attainable bootstrap p-value is about 0.001 (`2 (0 + 1) / (2000 + 1)`).

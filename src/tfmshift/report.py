@@ -109,21 +109,23 @@ def mean_ranks_table(metrics: pd.DataFrame) -> pd.DataFrame:
 
 
 def _finish(df: pd.DataFrame, family: list[str]) -> pd.DataFrame:
-    """Holm and the practical-relevance flag.
+    """Holm, the practical-relevance flag and the TOST equivalence p (D-016).
 
     Spec (T09 sec. 5): Holm over the p-values of each foundation model against ONE control, so the
     confirmatory family is the TFMs only, within each group of columns `family`. Every other model
     keeps its p_raw (p_holm = NaN) and is labelled exploratory in column `family`.
+    TOST: margin = PRACTICAL (fixed in T09 before the results); p_tost_holm uses the same family.
     """
     if df.empty:
         return df
     df = df.copy()
     df["family"] = np.where(df["model"].isin(TFMS), "confirmatory", "exploratory")
-    df["p_holm"] = np.nan
+    df["p_holm"], df["p_tost_holm"] = np.nan, np.nan
     for _, grp in df[df["family"] == "confirmatory"].groupby(family, dropna=False):
-        adj = st.holm({i: df.at[i, "p_raw"] for i in grp.index})
-        for i, v in adj.items():
-            df.at[i, "p_holm"] = v
+        for src, dst in (("p_raw", "p_holm"), ("p_tost", "p_tost_holm")):
+            for i, v in st.holm({i: df.at[i, src] for i in grp.index}).items():
+                df.at[i, dst] = v
+    df["equivalence_margin"] = PRACTICAL
     df["practically_relevant"] = df["diff"].abs() >= PRACTICAL
     return df
 
@@ -142,8 +144,10 @@ def _s1_tests(metrics, control, n_train, n_test, only=None) -> pd.DataFrame:
                           "models (J reduced)", stacklevel=2)
         t, p = st.corrected_ttest(d, n_train, n_test)
         lo, hi = st.corrected_ttest_ci(d, n_train, n_test)
+        p_tost = st.corrected_tost(d, n_train, n_test, PRACTICAL)
         rows.append({"scheme": "S1", "control": control, "model": m, "diff": d.mean(),
-                     "ci_low": lo, "ci_high": hi, "p_raw": p, "stat": t, "n": len(d),
+                     "ci_low": lo, "ci_high": hi, "p_raw": p, "p_tost": p_tost, "stat": t,
+                     "n": len(d),
                      "method": "corrected t-test (Nadeau-Bengio), 95% t-CI"})
     return _finish(pd.DataFrame(rows), ["scheme"])
 
@@ -151,9 +155,10 @@ def _s1_tests(metrics, control, n_train, n_test, only=None) -> pd.DataFrame:
 def _boot_family(y, wide, control, n_boot, meta, only=None) -> list[dict]:
     rows = []
     for m in _others(wide, control, only):
-        d, lo, hi, p = st.paired_bootstrap(y, wide[m], wide[control], n_boot, 42, return_p=True)
+        d, lo, hi, p, pt = st.paired_bootstrap(y, wide[m], wide[control], n_boot, 42,
+                                               return_p=True, tost_margin=PRACTICAL)
         rows.append({**meta, "control": control, "model": m, "diff": d, "ci_low": lo,
-                     "ci_high": hi, "p_raw": p, "n": len(y),
+                     "ci_high": hi, "p_raw": p, "p_tost": pt, "n": len(y),
                      "method": f"paired bootstrap ({n_boot}), percentile 95% CI"})
     return rows
 
@@ -210,14 +215,17 @@ def _delta_tests(s1, s2, control, n_boot, period_of_row) -> pd.DataFrame:
         for p in np.unique(per):
             sel = per == p
             ids = w2.index[sel]
-            d, lo, hi, pv = st.paired_bootstrap_delta(y[sel], *args(ids), n_boot, 42, return_p=True)
+            d, lo, hi, pv, pt = st.paired_bootstrap_delta(y[sel], *args(ids), n_boot, 42,
+                                                          return_p=True, tost_margin=PRACTICAL)
             rows.append({"control": control, "model": m, "period": int(p), "estimand": "per_period",
-                         "diff": d, "ci_low": lo, "ci_high": hi, "p_raw": pv, "n": len(ids),
+                         "diff": d, "ci_low": lo, "ci_high": hi, "p_raw": pv, "p_tost": pt,
+                         "n": len(ids),
                          "method": est})
-        d, lo, hi, pv = st.paired_bootstrap_delta_mean(y, per, *args(w2.index), n_boot, 42,
-                                                       return_p=True)
+        d, lo, hi, pv, pt = st.paired_bootstrap_delta_mean(y, per, *args(w2.index), n_boot, 42,
+                                                           return_p=True, tost_margin=PRACTICAL)
         rows.append({"control": control, "model": m, "period": "mean", "estimand": "H2_mean",
-                     "diff": d, "ci_low": lo, "ci_high": hi, "p_raw": pv, "n": len(y),
+                     "diff": d, "ci_low": lo, "ci_high": hi, "p_raw": pv, "p_tost": pt,
+                     "n": len(y),
                      "method": "mean over periods of " + est + "; rows resampled within period"})
     return _finish(pd.DataFrame(rows), ["control", "estimand", "period"])
 

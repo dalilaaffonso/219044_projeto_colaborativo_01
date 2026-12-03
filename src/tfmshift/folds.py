@@ -1,0 +1,90 @@
+"""Deterministic outer folds: S1 (stratified random), S2 (leave-one-period-out), S3 (forward)."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
+
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import StratifiedKFold
+
+from tfmshift.data import GROUP
+
+S1_SEEDS = (0, 1, 2, 3, 4)
+N_SPLITS = 5
+
+
+@dataclass(frozen=True)
+class Fold:
+    id: str
+    scheme: Literal["S1", "S2", "S3"]
+    train: np.ndarray
+    test: np.ndarray
+    rep: int | None
+    test_period: int | None
+
+
+def _fold(id_, scheme, train, test, rep=None, test_period=None) -> Fold:
+    return Fold(
+        id_,
+        scheme,
+        np.sort(np.asarray(train, dtype=np.int64)),
+        np.sort(np.asarray(test, dtype=np.int64)),
+        rep,
+        test_period,
+    )
+
+
+def make_folds(df: pd.DataFrame) -> list[Fold]:
+    """Positional (0..n-1) folds over the cleaned DataFrame."""
+    period = df[GROUP].to_numpy().astype(int)
+    idx = np.arange(len(df))
+    periods = sorted(set(period.tolist()))
+    folds: list[Fold] = []
+    for s in S1_SEEDS:
+        skf = StratifiedKFold(N_SPLITS, shuffle=True, random_state=s)
+        for k, (tr, te) in enumerate(skf.split(idx, period)):
+            folds.append(_fold(f"S1-r{s}-k{k}", "S1", tr, te, rep=s))
+    for p in periods:
+        folds.append(
+            _fold(f"S2-p{p}", "S2", idx[period != p], idx[period == p], test_period=p)
+        )
+    for p in periods[1:]:
+        folds.append(
+            _fold(f"S3-p{p}", "S3", idx[period == periods[0]], idx[period == p], test_period=p)
+        )
+    return folds
+
+
+def _to_obj(x: Fold) -> dict:
+    return {
+        "id": x.id,
+        "scheme": x.scheme,
+        "rep": x.rep,
+        "test_period": x.test_period,
+        "train": x.train.tolist(),
+        "test": x.test.tolist(),
+    }
+
+
+def save_folds(folds: list[Fold], path: str | Path) -> str:
+    """Write folds as canonical JSON; return the SHA-256 hex of the bytes written."""
+    data = json.dumps([_to_obj(x) for x in folds], sort_keys=True, separators=(",", ":"))
+    payload = (data + "\n").encode("utf-8")
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(payload)
+    return hashlib.sha256(payload).hexdigest()
+
+
+def load_folds(path: str | Path) -> tuple[list[Fold], str]:
+    payload = Path(path).read_bytes()
+    folds = [
+        _fold(o["id"], o["scheme"], o["train"], o["test"], o["rep"], o["test_period"])
+        for o in json.loads(payload.decode("utf-8"))
+    ]
+    return folds, hashlib.sha256(payload).hexdigest()

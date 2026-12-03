@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+results/cache/
+.superpowers/
+results/smoke/
+results/logs/
+results/quick/

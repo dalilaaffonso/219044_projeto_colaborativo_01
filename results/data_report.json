@@ -1,0 +1,42 @@
+{
+  "n_raw": 4335,
+  "n_analytic": 4278,
+  "n_per_period": {
+    "1": 492,
+    "2": 412,
+    "3": 693,
+    "4": 1176,
+    "5": 989,
+    "6": 516
+  },
+  "n_raw_per_period": {
+    "1": 500,
+    "2": 420,
+    "3": 700,
+    "4": 1195,
+    "5": 1004,
+    "6": 516
+  },
+  "pct_missing": {
+    "GADTotal": 1.122,
+    "PSSTotal": 1.7532,
+    "Age": 0.0,
+    "Firstgen": 0.0935,
+    "Hetero": 0.5844,
+    "Latinx": 0.3974,
+    "Woman": 0.2571,
+    "Man": 0.2571,
+    "Anothergender": 0.2571,
+    "Indigenous": 0.5844,
+    "Asian": 0.5844,
+    "Black": 0.5844,
+    "Multiracial": 0.5844,
+    "Otherrace": 0.5844,
+    "White": 0.5844,
+    "highestpared": 0.0935,
+    "Studentyear": 0.2104,
+    "PHQTotal": 0.0,
+    "Sample": 0.0,
+    "row_id": 0.0
+  }
+}

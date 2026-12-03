@@ -105,3 +105,67 @@ def test_delta_bootstrap_point_is_mean_of_per_rep_rmse():
     parts = [st.paired_bootstrap_delta(y[per == p], s2a[per == p], s1a[per == p], s2b[per == p],
                                        s1b[per == p], n_boot=50)[0] for p in (1, 2)]
     assert dm == pytest.approx(np.mean(parts))
+
+
+# ---- TOST (equivalence): margin = practical-relevance threshold (1 PHQ point, T09)
+def test_corrected_tost_known_value():
+    from scipy import stats as sps
+    d = np.array([1, 2, 3, 4, 5.0])
+    se = np.sqrt((1 / 5 + 1 / 4) * 2.5)
+    expected = max(sps.t.sf((3 + 10) / se, 4), sps.t.cdf((3 - 10) / se, 4))
+    assert st.corrected_tost(d, n_train=4, n_test=1, margin=10.0) == pytest.approx(expected)
+
+
+def test_corrected_tost_small_diff_is_equivalent_large_is_not():
+    d = np.array([0.01, -0.02, 0.03, 0.0, -0.01, 0.02, 0.01, -0.01])
+    assert st.corrected_tost(d, n_train=80, n_test=20, margin=1.0) < 0.001
+    assert st.corrected_tost(d + 1.5, n_train=80, n_test=20, margin=1.0) > 0.5
+
+
+def test_bootstrap_tost_p_counts_both_tails():
+    boots = np.array([-0.5, -0.2, 0.0, 0.1, 0.3, 0.6, 0.9, 1.2])
+    # share <= -1: 0 -> (0+1)/9 ; share >= 1: 1 -> (1+1)/9 ; TOST p = max
+    assert st.bootstrap_tost_p(boots, margin=1.0) == pytest.approx(2 / 9)
+    assert st.bootstrap_tost_p(boots, margin=0.1) > 0.5
+
+
+def test_paired_bootstrap_returns_tost_when_margin_given():
+    rng = np.random.default_rng(1)
+    y = rng.normal(size=300)
+    a, b = y + rng.normal(scale=0.5, size=300), y + rng.normal(scale=0.5, size=300)
+    out = st.paired_bootstrap(y, a, b, n_boot=200, seed=42, return_p=True, tost_margin=1.0)
+    assert len(out) == 5 and out[:4] == st.paired_bootstrap(y, a, b, 200, 42, return_p=True)
+    assert out[4] == pytest.approx(1 / 201)
+
+
+def test_delta_bootstraps_return_tost_when_margin_given():
+    rng = np.random.default_rng(2)
+    n = 120
+    y, per = rng.normal(size=n), np.repeat([1, 2], n // 2)
+    s2a, s2b = y + rng.normal(scale=.5, size=n), y + rng.normal(scale=.5, size=n)
+    s1a, s1b = y[:, None] + rng.normal(scale=.5, size=(n, 2)), y[:, None] + rng.normal(scale=.5, size=(n, 2))
+    one = st.paired_bootstrap_delta(y, s2a, s1a, s2b, s1b, 100, 42, return_p=True, tost_margin=1.0)
+    mean = st.paired_bootstrap_delta_mean(y, per, s2a, s1a, s2b, s1b, 100, 42, return_p=True,
+                                          tost_margin=1.0)
+    assert len(one) == 5 and len(mean) == 5
+    assert one[4] == pytest.approx(1 / 101) and mean[4] == pytest.approx(1 / 101)
+
+
+def test_corrected_tost_matches_two_scipy_one_sided_tests_without_correction():
+    from scipy import stats as sps
+    d = np.array([0.3, -0.1, 0.2, 0.05, 0.15, -0.05])
+    # n_test = 0 -> no correction: TOST = max of two one-sample one-sided t-tests
+    p_lo = sps.ttest_1samp(d, -0.5, alternative="greater").pvalue
+    p_hi = sps.ttest_1samp(d, 0.5, alternative="less").pvalue
+    assert st.corrected_tost(d, n_train=1, n_test=0, margin=0.5) == pytest.approx(max(p_lo, p_hi))
+
+
+def test_corrected_tost_zero_variance():
+    assert st.corrected_tost(np.full(5, 0.2), 80, 20, margin=1.0) == 0.0
+    assert st.corrected_tost(np.full(5, 1.0), 80, 20, margin=1.0) == 1.0
+
+
+def test_tost_margin_requires_return_p():
+    y = np.arange(10.0)
+    with pytest.raises(ValueError):
+        st.paired_bootstrap(y, y + 1, y, n_boot=10, tost_margin=1.0)

@@ -31,6 +31,31 @@ def corrected_ttest_ci(diffs: np.ndarray, n_train: int, n_test: int, level: floa
     return float(d.mean() - q * se), float(d.mean() + q * se)
 
 
+def corrected_tost(diffs: np.ndarray, n_train: int, n_test: int, margin: float) -> float:
+    """Two one-sided tests (equivalence within +/-margin) with the corrected standard error.
+
+    p = max(P(T >= (mean + margin)/se), P(T <= (mean - margin)/se)), T ~ t(J-1); small p means the
+    mean difference lies inside (-margin, margin).
+    """
+    d = np.asarray(diffs, dtype=float)
+    j = len(d)
+    se = np.sqrt((1.0 / j + n_test / n_train) * d.var(ddof=1))
+    if se == 0:
+        return 0.0 if abs(d.mean()) < margin else 1.0
+    lower = stats.t.sf((d.mean() + margin) / se, j - 1)
+    upper = stats.t.cdf((d.mean() - margin) / se, j - 1)
+    return float(max(lower, upper))
+
+
+def bootstrap_tost_p(boots: np.ndarray, margin: float) -> float:
+    """Bootstrap TOST p: max of the (+1 smoothed) shares at or beyond -margin and +margin."""
+    boots = np.asarray(boots, dtype=float)
+    n = len(boots)
+    lower = (np.sum(boots <= -margin) + 1) / (n + 1)
+    upper = (np.sum(boots >= margin) + 1) / (n + 1)
+    return float(min(1.0, max(lower, upper)))
+
+
 def rmse(y, yhat) -> float:
     y, yhat = np.asarray(y, dtype=float), np.asarray(yhat, dtype=float)
     return float(np.sqrt(np.mean((y - yhat) ** 2)))
@@ -44,27 +69,34 @@ def _boot_rmse(sq: np.ndarray, idx: np.ndarray) -> np.ndarray:
     return np.sqrt(sq[idx].mean(axis=1))
 
 
-def _summarize(point: float, boots: np.ndarray, return_p: bool):
+def _summarize(point: float, boots: np.ndarray, return_p: bool, tost_margin: float | None = None):
+    if tost_margin is not None and not return_p:
+        raise ValueError("tost_margin requires return_p=True (fixed tuple layout: d, lo, hi, p, p_tost)")
     lo, hi = np.percentile(boots, [2.5, 97.5])
-    if not return_p:
-        return float(point), float(lo), float(hi)
-    n = len(boots)
-    tail = min(np.sum(boots <= 0), np.sum(boots >= 0))
-    return float(point), float(lo), float(hi), float(min(1.0, 2 * (tail + 1) / (n + 1)))
+    out = [float(point), float(lo), float(hi)]
+    if return_p:
+        n = len(boots)
+        tail = min(np.sum(boots <= 0), np.sum(boots >= 0))
+        out.append(float(min(1.0, 2 * (tail + 1) / (n + 1))))
+    if tost_margin is not None:
+        out.append(bootstrap_tost_p(boots, tost_margin))
+    return tuple(out)
 
 
-def paired_bootstrap(y, a, b, n_boot: int = 2000, seed: int = 42, return_p: bool = False):
+def paired_bootstrap(y, a, b, n_boot: int = 2000, seed: int = 42, return_p: bool = False,
+                     tost_margin: float | None = None):
     """RMSE(a) - RMSE(b) with a percentile 95% CI; rows resampled with replacement.
 
     With return_p=True a fourth value is returned: a two-sided bootstrap p
     (2 * min tail share of the resampled differences on each side of 0, with +1 smoothing).
+    With tost_margin a last value is appended: the bootstrap TOST p for equivalence within +/-margin.
     """
     y, a, b = (np.asarray(v, dtype=float) for v in (y, a, b))
     sq_a, sq_b = (y - a) ** 2, (y - b) ** 2
     idx = _boot_index(len(y), n_boot, seed)
     boots = _boot_rmse(sq_a, idx) - _boot_rmse(sq_b, idx)
     point = np.sqrt(sq_a.mean()) - np.sqrt(sq_b.mean())
-    return _summarize(point, boots, return_p)
+    return _summarize(point, boots, return_p, tost_margin)
 
 
 def _delta_boot(y, s2_a, s1_a, s2_b, s1_b, idx):
@@ -88,7 +120,8 @@ def _delta_boot(y, s2_a, s1_a, s2_b, s1_b, idx):
 
 
 def paired_bootstrap_delta(
-    y, s2_a, s1_a, s2_b, s1_b, n_boot: int = 2000, seed: int = 42, return_p: bool = False
+    y, s2_a, s1_a, s2_b, s1_b, n_boot: int = 2000, seed: int = 42, return_p: bool = False,
+    tost_margin: float | None = None,
 ):
     """Delta_p(a) - Delta_p(b) on the rows of one period, one shared row resample.
 
@@ -97,12 +130,12 @@ def paired_bootstrap_delta(
     """
     idx = _boot_index(len(np.asarray(y)), n_boot, seed)
     point, boots = _delta_boot(y, s2_a, s1_a, s2_b, s1_b, idx)
-    return _summarize(point, boots, return_p)
+    return _summarize(point, boots, return_p, tost_margin)
 
 
 def paired_bootstrap_delta_mean(
     y, period, s2_a, s1_a, s2_b, s1_b, n_boot: int = 2000, seed: int = 42,
-    return_p: bool = False,
+    return_p: bool = False, tost_margin: float | None = None,
 ):
     """Mean over periods of [Delta_p(a) - Delta_p(b)]; rows resampled within each period.
 
@@ -118,7 +151,7 @@ def paired_bootstrap_delta_mean(
         pt, bt = _delta_boot(y[sel], s2_a[sel], s1_a[sel], s2_b[sel], s1_b[sel], idx)
         points.append(pt)
         boots.append(bt)
-    return _summarize(float(np.mean(points)), np.mean(boots, axis=0), return_p)
+    return _summarize(float(np.mean(points)), np.mean(boots, axis=0), return_p, tost_margin)
 
 
 def holm(pvals: dict[str, float]) -> dict[str, float]:

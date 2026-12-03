@@ -88,3 +88,20 @@ def load_folds(path: str | Path) -> tuple[list[Fold], str]:
         for o in json.loads(payload.decode("utf-8"))
     ]
     return folds, hashlib.sha256(payload).hexdigest()
+
+
+def check_folds_match(folds: list[Fold], df: pd.DataFrame) -> None:
+    """Raise ValueError if positional folds do not fit the cleaned frame.
+
+    Guards against a stale folds.json after a change in clean(): every index must be
+    in range, and each S2 fold must test exactly its period and train on the others.
+    """
+    n = len(df)
+    periods = df[GROUP].to_numpy()
+    for f in folds:
+        for part in (f.train, f.test):
+            if part.size and (part.min() < 0 or part.max() >= n):
+                raise ValueError(f"fold {f.id}: index out of range for {n} rows")
+        if f.scheme == "S2":
+            if not (periods[f.test] == f.test_period).all() or (periods[f.train] == f.test_period).any():
+                raise ValueError(f"fold {f.id}: rows do not match test_period={f.test_period}")

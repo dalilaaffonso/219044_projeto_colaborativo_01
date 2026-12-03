@@ -73,3 +73,42 @@ def test_committed_folds_match_make_folds(f):
     for a, b in zip(g, f):
         assert (a.scheme, a.rep, a.test_period) == (b.scheme, b.rep, b.test_period)
         assert np.array_equal(a.train, b.train) and np.array_equal(a.test, b.test)
+
+
+# --- MEDIUM-1 (revisão 2026-12-03): folds.json precisa casar com o DataFrame limpo ---
+
+def _tiny_df():
+    import pandas as pd
+    return pd.DataFrame({"Sample": [1, 1, 2, 2, 3, 3]})
+
+
+def test_check_folds_match_accepts_consistent_folds():
+    from tfmshift.folds import _fold, check_folds_match
+    df = _tiny_df()
+    folds = [_fold("S2-p2", "S2", [0, 1, 4, 5], [2, 3], None, 2)]
+    check_folds_match(folds, df)  # não levanta
+
+
+def test_check_folds_match_rejects_index_out_of_range():
+    import pytest
+    from tfmshift.folds import _fold, check_folds_match
+    folds = [_fold("S1-r0-k0", "S1", [0, 1, 2], [3, 6], 0, None)]
+    with pytest.raises(ValueError, match="out of range"):
+        check_folds_match(folds, _tiny_df())
+
+
+def test_check_folds_match_rejects_s2_period_mismatch():
+    import pytest
+    from tfmshift.folds import _fold, check_folds_match
+    # índices deslocados (ex.: clean() mudou): o teste do S2-p2 cai em linhas do período 1
+    folds = [_fold("S2-p2", "S2", [2, 3, 4, 5], [0, 1], None, 2)]
+    with pytest.raises(ValueError, match="S2-p2"):
+        check_folds_match(folds, _tiny_df())
+
+
+def test_check_folds_match_on_saved_folds(df):
+    """O folds.json versionado casa com o clean() atual."""
+    from pathlib import Path
+    from tfmshift.folds import check_folds_match, load_folds
+    folds, _ = load_folds(Path(__file__).resolve().parents[1] / "results" / "folds.json")
+    check_folds_match(folds, df)

@@ -26,7 +26,7 @@ import yaml  # noqa: E402
 
 from tfmshift.data import PREDICTORS, TARGET, clean, load_raw  # noqa: E402
 from tfmshift.environment import environment  # noqa: E402
-from tfmshift.folds import load_folds, save_folds  # noqa: E402
+from tfmshift.folds import check_folds_match, load_folds, save_folds  # noqa: E402
 from tfmshift.interpret import (BATCHED, IMPORTANCE_MODELS, PD_GRIDS, partial_dependence_grid, permutation_by_fold,  # noqa: E402
                                 shap_best_gbdt, subsample_train)
 from tfmshift.models import make_estimator  # noqa: E402
@@ -139,6 +139,7 @@ def main() -> None:
     models = MODELS if a.models == "all" else a.models.split(",")
     df = clean(load_raw(ROOT / cfg["paths"]["raw_sav"], cfg["raw_sha256"]))
     all_folds, folds_hash = load_folds(RES / "folds.json")
+    check_folds_match(all_folds, df)
     s2 = [f for f in all_folds if f.scheme == "S2"]
     if "sens1" in which:
         run_sens1(df, s2, models, n_trials)

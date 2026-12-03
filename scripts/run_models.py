@@ -11,7 +11,7 @@ import yaml
 
 from tfmshift.data import clean, load_raw
 from tfmshift.environment import environment
-from tfmshift.folds import load_folds
+from tfmshift.folds import check_folds_match, load_folds
 from tfmshift.runner import MODELS, environment_path, run
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,6 +31,7 @@ def main() -> None:
         raise SystemExit(f"unknown schemes: {sorted(schemes - {'S1', 'S2', 'S3'})}")
     df = clean(load_raw(ROOT / cfg["paths"]["raw_sav"], cfg["raw_sha256"]))
     folds, folds_hash = load_folds(ROOT / "results" / "folds.json")
+    check_folds_match(folds, df)
     folds = [f for f in folds if f.scheme in schemes]
     out = ROOT / "results"
     out.mkdir(exist_ok=True)

@@ -153,3 +153,21 @@ def test_missing_folds_hash_counts_as_mismatch(tiny, tmp_path):
     m.to_csv(tmp_path / "t" / "metrics.csv", index=False)
     with pytest.raises(ValueError, match="folds hash changed"):
         run(df, folds, "h1", ["dummy"], tmp_path, n_trials=2, tag="t")
+
+
+# --- MEDIUM-5 (revisão 2026-12-03): vazamento de ponta a ponta ---
+
+@pytest.mark.parametrize("name", ["dummy", "ridge"])
+def test_run_one_ignores_test_targets(tiny, name):
+    """Mudar o y das linhas de teste não pode mudar params tunados nem predições:
+    tuning, pré-processamento e ajuste só veem o treino externo."""
+    from tfmshift.runner import _run_one
+    df, folds = tiny
+    fold = folds[0]
+    preds_a, row_a = _run_one(name, fold, df, 2, PREDICTORS, allow_cpu=True)
+    pert = df.copy()
+    pert.iloc[fold.test, pert.columns.get_loc(TARGET)] += 1000.0
+    preds_b, row_b = _run_one(name, fold, pert, 2, PREDICTORS, allow_cpu=True)
+    assert row_a["params_json"] == row_b["params_json"]
+    np.testing.assert_allclose(preds_a.yhat.to_numpy(), preds_b.yhat.to_numpy())
+    assert not np.allclose(preds_a.y.to_numpy(), preds_b.y.to_numpy())  # a perturbação chegou ao teste

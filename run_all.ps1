@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Reproduces the whole pipeline: read_data -> make_folds -> run_models -> generate_report -> run_sensitivity
+  Reproduces the whole pipeline: read_data -> run_eda -> make_folds -> run_models -> generate_report -> run_sensitivity
   -> report_sens1 -> report_sens2 (sensitivity reports against the main control).
 
 .PARAMETER Quick
@@ -34,6 +34,7 @@ if ($Quick) {
 }
 
 Invoke-Step "read_data"       @("scripts/read_data.py")
+Invoke-Step "run_eda"         @("scripts/run_eda.py")
 Invoke-Step "make_folds"      @("scripts/make_folds.py")
 Invoke-Step "run_models"      $runArgs
 Invoke-Step "generate_report" $reportArgs

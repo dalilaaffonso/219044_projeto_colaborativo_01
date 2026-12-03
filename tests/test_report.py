@@ -230,3 +230,17 @@ def test_size_tag_skips_by_period_outputs(tmp_path):
     assert "s2_by_period" not in tabs
     assert not (tmp_path / "sens1" / "figures" / "rmse_s2_by_period.png").exists()
     assert "s2_by_size" in tabs
+
+
+def test_tests_tables_carry_tost_with_holm_on_confirmatory(tmp_path):
+    _write_tag(tmp_path, "main", models=BIG)
+    build_report("main", tmp_path, _period(), "main", n_boot=100)
+    tb = tmp_path / "main" / "tables"
+    for name in ("tests", "s2_tests_by_period", "delta_p_tests", "tests_by_control"):
+        t = pd.read_csv(tb / f"{name}.csv")
+        assert {"p_tost", "p_tost_holm", "equivalence_margin"} <= set(t.columns), name
+        assert t["p_tost"].between(0, 1).all(), name
+        assert (t["equivalence_margin"] == 1.0).all(), name
+        conf = t[t["family"] == "confirmatory"]
+        assert conf["p_tost_holm"].notna().all() and (conf["p_tost_holm"] >= conf["p_tost"]).all()
+        assert t.loc[t["family"] == "exploratory", "p_tost_holm"].isna().all(), name

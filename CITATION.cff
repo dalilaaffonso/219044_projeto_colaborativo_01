@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below, and cite the underlying dataset (Dolbier et al., doi:10.6084/m9.figshare.27340773.v3)."
+title: "tfmshift: GBDTs vs tabular foundation models under temporal shift (PHQ-8 regression)"
+type: software
+abstract: "Reproducible comparison of optimized gradient-boosted trees and tabular foundation models (TabPFN v2, TabICL v2) for PHQ-8 regression under temporal shift."
+keywords:
+  - tabular foundation models
+  - gradient boosting
+  - temporal shift
+  - PHQ-8
+version: 0.1.0
+date-released: "2026-12-02"
+license: MIT
+authors:
+  # TODO family-names: add the surnames of the three authors (not known to the repo yet)
+  - given-names: "Pilar"
+    affiliation: "Universidade Federal de Juiz de Fora (UFJF)"
+  - given-names: "Dalila"
+    affiliation: "Universidade Federal de Juiz de Fora (UFJF)"
+  - given-names: "Iris"
+    affiliation: "Universidade Federal de Juiz de Fora (UFJF)"
+repository-code: "https://github.com/pilarcs/219044_fluxo_automatizado_saude"

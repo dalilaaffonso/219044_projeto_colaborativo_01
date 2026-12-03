@@ -47,6 +47,7 @@ The steps, each also runnable alone:
 | Step | Command | Writes |
 |------|---------|--------|
 | 1 | `uv run python scripts/read_data.py` | `data/processed/analytic.csv`, `results/data_report.json` (verifies the raw SHA-256) |
+| 1b | `uv run python scripts/run_eda.py` | `results/eda/tables/`, `results/eda/figures/` (descriptive EDA per period on the full analytic table; nothing feeds the models, so it does not leak into the folds) |
 | 2 | `uv run python scripts/make_folds.py` | `results/folds.json` (deterministic outer folds S1, S2, S3) |
 | 3 | `uv run python scripts/run_models.py --models all --tag main` | `results/main/metrics.csv`, `results/main/preds/`, `results/environment.json` (other tags: `results/{tag}/environment.json`) |
 | 4 | `uv run python scripts/generate_report.py --tag main` | `results/main/tables/`, `results/main/figures/` |

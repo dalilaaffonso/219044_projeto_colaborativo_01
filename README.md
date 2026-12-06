@@ -90,12 +90,15 @@ The complete lock is in `uv.lock`.
 
 ## Notes on the statistics and the numbers
 
-- **Confirmatory family and control.** Holm is applied over the two foundation models against one control (the best GBDT by mean
-  S1 RMSE, chosen post hoc): within S1, within pooled S2 (per size/seed group), within each period of the per-period S2 tables, and for the
-  Delta_p tests. Other models keep their raw p-values (`p_holm` empty, `family = exploratory`). `tests_by_control.csv` repeats the
+- **Confirmatory family and control.** Confirmatory = the two foundation models against one control (the best GBDT by mean
+  S1 RMSE, chosen post hoc), Holm over the two, **in S1 (corrected t) and for the H2 mean Delta_p only** (protocol T09; parecer B, D3,
+  2026-12-06). Pooled and per-period S2 tests, per-period Delta_p tests, sensitivity tags (sens1, sens2) and S4 (`forward`) are
+  exploratory/descriptive (`family = exploratory`, `p_holm` empty). `tests_by_control.csv` repeats the
   confirmatory tests with each of XGBoost, LightGBM and CatBoost as control (robustness to the choice); `generate_report.py --control NAME` overrides the control.
+- **Smallest supported equivalence margin (`delta_star`).** For every test row, `delta_star = max(|ci90_low|, |ci90_high|)` (90% CI:
+  corrected t in S1, bootstrap percentile elsewhere): the narrowest margin the data still declare equivalent, independent of the ±1 margin.
 - **Equivalence (TOST, D-016).** `p_tost` tests equivalence within ±1 PHQ point (`equivalence_margin`, the practical-relevance
-  threshold fixed in the protocol before any result); `p_tost_holm` uses the same confirmatory family as `p_holm`. Corrected t (S1):
+  threshold fixed in the protocol before any result; lenient, ≈ 43% of the best model's gain over the mean predictor, so secondary since D-019); `p_tost_holm` uses the same confirmatory family as `p_holm`. Corrected t (S1):
   max of the two one-sided corrected t-tests; bootstrap (S2, Delta_p): max of the +1-smoothed tail shares beyond ±margin, so
   `p_tost < 0.05` matches a 90% percentile CI inside ±margin (the printed `ci_low`/`ci_high` are 95% CIs). The bootstrap p floor is
   1/(n_boot+1). The TOST was added after the results were seen; the margin was not.

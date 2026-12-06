@@ -127,11 +127,13 @@ def _finish(df: pd.DataFrame, family: list[str]) -> pd.DataFrame:
                 df.at[i, dst] = v
     df["equivalence_margin"] = PRACTICAL
     df["practically_relevant"] = df["diff"].abs() >= PRACTICAL
+    if {"ci90_low", "ci90_high"} <= set(df.columns):  # smallest supported equivalence margin (parecer B1.2)
+        df["delta_star"] = np.maximum(df["ci90_low"].abs(), df["ci90_high"].abs())
     return df
 
 
 def _exploratory(df: pd.DataFrame) -> pd.DataFrame:
-    """Relabel a test table as exploratory (no Holm family): used for S4 (D-022)."""
+    """Relabel a test table as exploratory (no Holm family): S2, per-period, sensitivity tags (D3) and S4 (D-022)."""
     if df.empty:
         return df
     return df.assign(family="exploratory", p_holm=np.nan, p_tost_holm=np.nan)
@@ -151,9 +153,11 @@ def _s1_tests(metrics, control, n_train, n_test, only=None) -> pd.DataFrame:
                           "models (J reduced)", stacklevel=2)
         t, p = st.corrected_ttest(d, n_train, n_test)
         lo, hi = st.corrected_ttest_ci(d, n_train, n_test)
+        lo90, hi90 = st.corrected_ttest_ci(d, n_train, n_test, level=0.90)
         p_tost = st.corrected_tost(d, n_train, n_test, PRACTICAL)
         rows.append({"scheme": "S1", "control": control, "model": m, "diff": d.mean(),
-                     "ci_low": lo, "ci_high": hi, "p_raw": p, "p_tost": p_tost, "stat": t,
+                     "ci_low": lo, "ci_high": hi, "ci90_low": lo90, "ci90_high": hi90,
+                     "p_raw": p, "p_tost": p_tost, "stat": t,
                      "n": len(d),
                      "method": "corrected t-test (Nadeau-Bengio), 95% t-CI"})
     return _finish(pd.DataFrame(rows), ["scheme"])
@@ -162,10 +166,10 @@ def _s1_tests(metrics, control, n_train, n_test, only=None) -> pd.DataFrame:
 def _boot_family(y, wide, control, n_boot, meta, only=None) -> list[dict]:
     rows = []
     for m in _others(wide, control, only):
-        d, lo, hi, p, pt = st.paired_bootstrap(y, wide[m], wide[control], n_boot, 42,
-                                               return_p=True, tost_margin=PRACTICAL)
+        d, lo, hi, p, pt, lo90, hi90 = st.paired_bootstrap(y, wide[m], wide[control], n_boot, 42,
+                                                           return_p=True, tost_margin=PRACTICAL, ci90=True)
         rows.append({**meta, "control": control, "model": m, "diff": d, "ci_low": lo,
-                     "ci_high": hi, "p_raw": p, "p_tost": pt, "n": len(y),
+                     "ci_high": hi, "ci90_low": lo90, "ci90_high": hi90, "p_raw": p, "p_tost": pt, "n": len(y),
                      "method": f"paired bootstrap ({n_boot}), percentile 95% CI"})
     return rows
 
@@ -223,19 +227,23 @@ def _delta_tests(s1, s2, control, n_boot, period_of_row) -> pd.DataFrame:
         for p in np.unique(per):
             sel = per == p
             ids = w2.index[sel]
-            d, lo, hi, pv, pt = st.paired_bootstrap_delta(y[sel], *args(ids), n_boot, 42,
-                                                          return_p=True, tost_margin=PRACTICAL)
+            d, lo, hi, pv, pt, lo90, hi90 = st.paired_bootstrap_delta(
+                y[sel], *args(ids), n_boot, 42, return_p=True, tost_margin=PRACTICAL, ci90=True)
             rows.append({"control": control, "model": m, "period": int(p), "estimand": "per_period",
-                         "diff": d, "ci_low": lo, "ci_high": hi, "p_raw": pv, "p_tost": pt,
+                         "diff": d, "ci_low": lo, "ci_high": hi, "ci90_low": lo90, "ci90_high": hi90, "p_raw": pv, "p_tost": pt,
                          "n": len(ids),
                          "method": est})
-        d, lo, hi, pv, pt = st.paired_bootstrap_delta_mean(y, per, *args(w2.index), n_boot, 42,
-                                                           return_p=True, tost_margin=PRACTICAL)
+        d, lo, hi, pv, pt, lo90, hi90 = st.paired_bootstrap_delta_mean(
+            y, per, *args(w2.index), n_boot, 42, return_p=True, tost_margin=PRACTICAL, ci90=True)
         rows.append({"control": control, "model": m, "period": "mean", "estimand": "H2_mean",
-                     "diff": d, "ci_low": lo, "ci_high": hi, "p_raw": pv, "p_tost": pt,
+                     "diff": d, "ci_low": lo, "ci_high": hi, "ci90_low": lo90, "ci90_high": hi90, "p_raw": pv, "p_tost": pt,
                      "n": len(y),
                      "method": "mean over periods of " + est + "; rows resampled within period"})
-    return _finish(pd.DataFrame(rows), ["control", "estimand", "period"])
+    out = _finish(pd.DataFrame(rows), ["control", "estimand", "period"])
+    if out.empty:
+        return out
+    per = out["estimand"] == "per_period"  # D3: only the H2 mean is confirmatory
+    return pd.concat([out[~per], _exploratory(out[per])]).sort_index()
 
 
 def _delta_table(s1, s2, period_of_row) -> pd.DataFrame:
@@ -251,7 +259,7 @@ def _tests_by_control(metrics, s1, s2, n_boot, period_of_row, has_size, n_rows) 
         if not s1.empty:
             parts.append(_s1_tests(metrics, ctrl, *_n_train_test(s1, n_rows), only=TFMS))
         if not s2.empty:
-            parts.append(_s2_tests(s2, ctrl, n_boot, period_of_row, only=TFMS, by_period=False)[0])
+            parts.append(_exploratory(_s2_tests(s2, ctrl, n_boot, period_of_row, only=TFMS, by_period=False)[0]))
         if not s1.empty and not s2.empty and not has_size:
             dt = _delta_tests(s1, s2, ctrl, n_boot, period_of_row)
             h2 = dt[dt["estimand"] == "H2_mean"].assign(scheme="H2_mean")
@@ -361,8 +369,9 @@ def build_report(tag: str, results_dir: str | Path, period_of_row: pd.Series,
         if has_size:
             full = full_level(ref, set(metrics["model"]), period_of_row)
             tabs["s2_by_size"] = s2_by_size(pd.concat([metrics, full], ignore_index=True))
-        pooled, tabs["s2_tests_by_period"] = _s2_tests(s2, control, n_boot, period_of_row)
-        tests.append(pooled)
+        pooled, per2 = _s2_tests(s2, control, n_boot, period_of_row)
+        tabs["s2_tests_by_period"] = _exploratory(per2)  # D3: S2 is descriptive
+        tests.append(_exploratory(pooled))
     if "S3" in schemes:
         tabs["s3_by_period"] = by_period(metrics, "S3")
     if "S4" in schemes:  # exploratory (D-022): no confirmatory Holm family
@@ -379,6 +388,10 @@ def build_report(tag: str, results_dir: str | Path, period_of_row: pd.Series,
     tabs["tests"] = _concat(tests)
     tabs["tests_by_control"] = _tests_by_control(metrics, s1, s2, n_boot, period_of_row,
                                                  has_size, len(period_of_row))
+    if tag != reference_tag:  # D3: sensitivity/exploratory tags carry no confirmatory family
+        for k in ("tests", "delta_p_tests", "tests_by_control"):
+            if k in tabs:
+                tabs[k] = _exploratory(tabs[k])
     _write(tabs, tag_dir)
     _figures(tag_dir, tabs)
     return tabs

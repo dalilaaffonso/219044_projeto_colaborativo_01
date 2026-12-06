@@ -112,3 +112,40 @@ def test_check_folds_match_on_saved_folds(df):
     from tfmshift.folds import check_folds_match, load_folds
     folds, _ = load_folds(Path(__file__).resolve().parents[1] / "results" / "folds.json")
     check_folds_match(folds, df)
+
+
+# --- S4: janela crescente (D-022, 2026-12-06) ---
+
+def test_forward_counts_and_ids(df):
+    from tfmshift.folds import make_forward_folds
+
+    g = make_forward_folds(df)
+    assert [x.id for x in g] == [f"S4-p{p}" for p in range(2, 7)]
+    assert all(x.scheme == "S4" and x.rep is None for x in g)
+
+
+def test_forward_train_is_past(df):
+    from tfmshift.folds import make_forward_folds
+
+    for x in make_forward_folds(df):
+        p = x.test_period
+        assert set(df.Sample.iloc[x.train]) == set(range(1, p))
+        assert set(df.Sample.iloc[x.test]) == {p}
+
+
+def test_forward_does_not_change_main_folds(f):
+    assert len(f) == 36 and not any(x.scheme == "S4" for x in f)
+
+
+def test_check_folds_match_accepts_forward_and_rejects_future_in_train(df):
+    import pytest
+
+    from tfmshift.folds import Fold, check_folds_match, make_forward_folds
+
+    g = make_forward_folds(df)
+    check_folds_match(g, df)
+    per = df.Sample.to_numpy()
+    idx = np.arange(len(df))
+    bad = Fold("S4-p3", "S4", idx[per != 3], idx[per == 3], None, 3)  # period 4..6 in train
+    with pytest.raises(ValueError):
+        check_folds_match([bad], df)

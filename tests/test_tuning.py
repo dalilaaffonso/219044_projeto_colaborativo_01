@@ -73,3 +73,24 @@ def test_make_estimator_all_classic():
         est = make_estimator(name, small.get(name, {}))
         pred = est.fit(X, y).predict(X)
         assert pred.shape == (200,) and np.isfinite(pred).all(), name
+
+
+def test_inner_cv_s4_one_group_is_kfold():
+    assert isinstance(inner_cv("S4", np.ones(30, dtype=int)), KFold)
+
+
+def test_inner_cv_s4_two_groups():
+    cv = inner_cv("S4", np.repeat([1, 2], 15))
+    assert isinstance(cv, GroupKFold) and cv.get_n_splits() == 2
+
+
+def test_inner_cv_s4_many_groups_caps_at_three():
+    cv = inner_cv("S4", np.repeat([1, 2, 3, 4, 5], 6))
+    assert isinstance(cv, GroupKFold) and cv.get_n_splits() == 3
+
+
+def test_tune_s4_runs_with_two_groups():
+    X, y, _ = synth(60)
+    g = np.repeat([1, 2], 30)
+    params, n = tune("ridge", X, y, g, "S4", n_trials=2)
+    assert n == 2 and "alpha" in params

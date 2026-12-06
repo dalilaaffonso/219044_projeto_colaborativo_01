@@ -169,3 +169,29 @@ def test_tost_margin_requires_return_p():
     y = np.arange(10.0)
     with pytest.raises(ValueError):
         st.paired_bootstrap(y, y + 1, y, n_boot=10, tost_margin=1.0)
+
+
+# --- B1.2 (parecer 03/12): IC 90% para a menor margem de equivalência sustentada (delta*) ---
+
+def test_ci90_appended_and_nested_in_ci95():
+    rng = np.random.default_rng(3)
+    y = rng.normal(size=300)
+    a, b = y + rng.normal(scale=0.5, size=300), y + rng.normal(scale=0.6, size=300)
+    base = st.paired_bootstrap(y, a, b, 200, 42, return_p=True, tost_margin=1.0)
+    out = st.paired_bootstrap(y, a, b, 200, 42, return_p=True, tost_margin=1.0, ci90=True)
+    assert len(out) == 7 and out[:5] == base
+    d, lo, hi, _, _, lo90, hi90 = out
+    assert lo <= lo90 <= d <= hi90 <= hi
+
+
+def test_ci90_in_delta_bootstraps():
+    rng = np.random.default_rng(4)
+    n = 120
+    y, per = rng.normal(size=n), np.repeat([1, 2], n // 2)
+    s2a, s2b = y + rng.normal(scale=.5, size=n), y + rng.normal(scale=.5, size=n)
+    s1a, s1b = y[:, None] + rng.normal(scale=.5, size=(n, 2)), y[:, None] + rng.normal(scale=.5, size=(n, 2))
+    one = st.paired_bootstrap_delta(y, s2a, s1a, s2b, s1b, 100, 42, return_p=True, tost_margin=1.0, ci90=True)
+    mean = st.paired_bootstrap_delta_mean(y, per, s2a, s1a, s2b, s1b, 100, 42, return_p=True,
+                                          tost_margin=1.0, ci90=True)
+    assert len(one) == 7 and len(mean) == 7
+    assert one[1] <= one[5] <= one[6] <= one[2]

@@ -32,7 +32,7 @@ def _figure(t: pd.DataFrame, path: Path) -> None:
                     fmt="o", ms=4, capsize=2, color=COLORS[m], label=m)
     ax.set_yticks(range(len(labels)), labels, fontsize=8)
     ax.invert_yaxis()
-    ax.set_xlabel("RMSE (PHQ-8 points), S1 out-of-fold, 95% bootstrap CI (predictive error, not causal)")
+    ax.set_xlabel("RMSE (PHQ-8 points), S1 out-of-fold, 95% bootstrap CI\n(predictive error, not causal)")
     ax.legend(fontsize=8)
     fig.tight_layout()
     fig.savefig(path, dpi=200)

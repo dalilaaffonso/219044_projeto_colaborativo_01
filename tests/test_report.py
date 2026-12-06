@@ -244,3 +244,41 @@ def test_tests_tables_carry_tost_with_holm_on_confirmatory(tmp_path):
         conf = t[t["family"] == "confirmatory"]
         assert conf["p_tost_holm"].notna().all() and (conf["p_tost_holm"] >= conf["p_tost"]).all()
         assert t.loc[t["family"] == "exploratory", "p_tost_holm"].isna().all(), name
+
+
+# --- S4: janela crescente ---
+
+def _write_forward(root, models=None):
+    y = np.random.default_rng(99).normal(8, 4, N)
+    per = _period().to_numpy()
+    (root / "forward" / "preds").mkdir(parents=True)
+    rows = []
+    for model, scale in (models or MODELS).items():
+        for p in (2, 3):
+            test = np.where(per == p)[0]
+            rng = np.random.default_rng(zlib.crc32(f"{model}S4{p}".encode()))
+            yhat = y[test] + rng.normal(scale=scale, size=len(test))
+            pd.DataFrame({"row_id": test, "y": y[test], "yhat": yhat}).to_csv(
+                root / "forward" / "preds" / f"{model}__S4-p{p}.csv", index=False)
+            rmse = float(np.sqrt(np.mean((y[test] - yhat) ** 2)))
+            rows.append({"tag": "forward", "model": model, "fold_id": f"S4-p{p}", "scheme": "S4",
+                         "test_period": p, "rmse": rmse, "mae": rmse, "r2": 0.1,
+                         "fit_seconds": 1.0, "predict_seconds": 0.1, "gpu_peak_mb": 0.0,
+                         "n_trials": 2, "params_json": "{}", "folds_hash": "h4"})
+    pd.DataFrame(rows).to_csv(root / "forward" / "metrics.csv", index=False)
+
+
+def test_forward_tag_report(tmp_path):
+    _write_tag(tmp_path, "main")
+    _write_forward(tmp_path)
+    tabs = build_report("forward", tmp_path, _period(), "main", n_boot=50)
+    tb = tmp_path / "forward" / "tables"
+    t4 = pd.read_csv(tb / "s4_by_period.csv", index_col=0)
+    assert list(t4.columns) == ["2", "3", "mean"]
+    assert (tmp_path / "forward" / "figures" / "rmse_s4_by_period.png").exists()
+    t = pd.read_csv(tb / "tests.csv")
+    assert set(t["scheme"]) == {"S4"} and (t["control"] == "xgboost").all()
+    assert (t["family"] == "exploratory").all()
+    per = pd.read_csv(tb / "s4_tests_by_period.csv")
+    assert set(per["period"]) == {2, 3} and (per["family"] == "exploratory").all()
+    assert "s2_by_period" not in tabs

@@ -21,13 +21,17 @@ def load_spaces(path: Path = SPACES_PATH) -> dict:
 
 
 def inner_cv(scheme: str, groups: np.ndarray):
-    """S1: StratifiedKFold by period; S2: GroupKFold by period; S3 (one period): shuffled KFold."""
+    """S1: StratifiedKFold by period; S2: GroupKFold by period; S3 (one period): shuffled KFold;
+    S4 (expanding window): GroupKFold by period with min(3, n periods) splits, shuffled KFold if one period."""
     if scheme == "S1":
         return StratifiedKFold(3, shuffle=True, random_state=42)
     if scheme == "S2":
         return GroupKFold(3)
     if scheme == "S3":
         return KFold(3, shuffle=True, random_state=42)
+    if scheme == "S4":
+        n_groups = len(np.unique(groups))
+        return KFold(3, shuffle=True, random_state=42) if n_groups < 2 else GroupKFold(min(3, n_groups))
     raise ValueError(f"unknown scheme: {scheme!r}")
 
 
@@ -53,10 +57,10 @@ def tune(name, X, y, groups, scheme, n_trials: int = 30, seed: int = 42,
     groups = np.asarray(groups)
     y = np.asarray(y)
     cv = inner_cv(scheme, groups)
-    # S1 stratifies on the period labels (passed as y); S2 groups by them.
+    # S1 stratifies on the period labels (passed as y); S2 and S4 (>= 2 periods) group by them.
     if scheme == "S1":
         splits = list(cv.split(X, groups))
-    elif scheme == "S2":
+    elif scheme == "S2" or isinstance(cv, GroupKFold):
         splits = list(cv.split(X, groups=groups))
     else:
         splits = list(cv.split(X))

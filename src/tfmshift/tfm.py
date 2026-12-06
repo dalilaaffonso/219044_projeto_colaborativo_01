@@ -11,6 +11,10 @@ from tfmshift.data import PREDICTORS
 from tfmshift.preprocess import build_preprocessor
 
 TFM = ["tabpfn_v2", "tabicl_v2"]
+# Exploratory sensitivity, never part of the confirmatory set: TabPFN v2 without its internal
+# target power transform. The default ensemble mixes (None, "safepower") target transforms, which
+# inflated the mean prediction (~+0.36 PHQ points in S1; processo/2026-12-06.md step 32).
+TFM_SENS = ["tabpfn_v2_noytf"]
 TABICL_REGRESSOR_CHECKPOINT = "tabicl-regressor-v2-20260212.ckpt"
 
 
@@ -19,6 +23,11 @@ def _regressor(name: str, seed: int, device: str):
         # v2 weights explicitly (tabpfn 10.x defaults to newer, gated weights).
         return TabPFNRegressor.create_default_for_version(
             ModelVersion.V2, device=device, random_state=seed
+        )
+    if name == "tabpfn_v2_noytf":
+        return TabPFNRegressor.create_default_for_version(
+            ModelVersion.V2, device=device, random_state=seed,
+            inference_config={"REGRESSION_Y_PREPROCESS_TRANSFORMS": (None,)},
         )
     if name == "tabicl_v2":
         return TabICLRegressor(
@@ -35,7 +44,7 @@ def make_tfm(
     Raises ``RuntimeError`` without CUDA unless ``allow_cpu`` (tests only), so a broken GPU
     never silently turns into hours of CPU inference.
     """
-    if name not in TFM:
+    if name not in TFM + TFM_SENS:
         raise ValueError(f"unknown tabular foundation model: {name!r}")
     if not torch.cuda.is_available() and not allow_cpu:
         raise RuntimeError(

@@ -68,7 +68,9 @@ def test_full_report(tmp_path):
     t = pd.read_csv(tdir / "tables" / "tests.csv")
     assert {"p_holm", "p_raw", "practically_relevant", "ci_low", "ci_high"} <= set(t.columns)
     assert set(t["scheme"]) == {"S1", "S2"} and (t["control"] == "xgboost").all()
-    assert (t["p_holm"] >= t["p_raw"]).all() and (t["p_holm"] <= 1).all()
+    conf = t[t["family"] == "confirmatory"]  # only S1 in tests.csv
+    assert set(conf["scheme"]) == {"S1"}
+    assert (conf["p_holm"] >= conf["p_raw"]).all() and (conf["p_holm"] <= 1).all()
     assert list(tabs["s2_by_period"].columns) == [1, 2, 3, "mean"]
 
 
@@ -180,14 +182,16 @@ def test_holm_family_is_the_two_tfms(tmp_path):
     tb = tmp_path / "main" / "tables"
     t = pd.read_csv(tb / "tests.csv")
     _check_family(t[t["scheme"] == "S1"])
-    _check_family(t[t["scheme"] == "S2"])
+    # confirmatory = S1 and H2_mean only; pooled and per-period S2 are exploratory
+    s2 = t[t["scheme"] == "S2"]
+    assert (s2["family"] == "exploratory").all() and s2["p_holm"].isna().all()
     bp = pd.read_csv(tb / "s2_tests_by_period.csv")
-    for _, grp in bp.groupby("period"):
-        _check_family(grp)
+    assert (bp["family"] == "exploratory").all() and bp["p_holm"].isna().all()
     dt = pd.read_csv(tb / "delta_p_tests.csv", dtype={"period": str})
-    for _, grp in dt.groupby("estimand"):
-        conf = grp[grp["period"] == grp["period"].iloc[0]]
-        assert len(conf) == 2 and conf["p_holm"].notna().all()
+    h2 = dt[dt["estimand"] == "H2_mean"]
+    assert len(h2) == 2 and h2["p_holm"].notna().all() and (h2["family"] == "confirmatory").all()
+    per = dt[dt["estimand"] == "per_period"]
+    assert (per["family"] == "exploratory").all() and per["p_holm"].isna().all()
 
 
 def test_tests_by_control_and_control_override(tmp_path):
@@ -197,8 +201,9 @@ def test_tests_by_control_and_control_override(tmp_path):
     assert set(tc["control"]) == {"xgboost", "lightgbm", "catboost"}
     assert set(tc["model"]) == {"tabpfn_v2", "tabicl_v2"}
     assert {"S1", "S2", "H2_mean"} <= set(tc["scheme"])
-    for _, grp in tc.groupby(["control", "scheme"]):
-        assert len(grp) == 2 and grp["p_holm"].notna().all()
+    for (_, scheme), grp in tc.groupby(["control", "scheme"]):
+        assert len(grp) == 2
+        assert grp["p_holm"].notna().all() if scheme != "S2" else grp["p_holm"].isna().all()
     tabs2 = build_report("main", tmp_path, _period(), "main", n_boot=100, control="lightgbm")
     assert (tabs2["tests"]["control"] == "lightgbm").all()
     assert (tabs["tests"]["control"] == "xgboost").all()
@@ -244,3 +249,61 @@ def test_tests_tables_carry_tost_with_holm_on_confirmatory(tmp_path):
         conf = t[t["family"] == "confirmatory"]
         assert conf["p_tost_holm"].notna().all() and (conf["p_tost_holm"] >= conf["p_tost"]).all()
         assert t.loc[t["family"] == "exploratory", "p_tost_holm"].isna().all(), name
+
+
+# --- S4: janela crescente ---
+
+def _write_forward(root, models=None):
+    y = np.random.default_rng(99).normal(8, 4, N)
+    per = _period().to_numpy()
+    (root / "forward" / "preds").mkdir(parents=True)
+    rows = []
+    for model, scale in (models or MODELS).items():
+        for p in (2, 3):
+            test = np.where(per == p)[0]
+            rng = np.random.default_rng(zlib.crc32(f"{model}S4{p}".encode()))
+            yhat = y[test] + rng.normal(scale=scale, size=len(test))
+            pd.DataFrame({"row_id": test, "y": y[test], "yhat": yhat}).to_csv(
+                root / "forward" / "preds" / f"{model}__S4-p{p}.csv", index=False)
+            rmse = float(np.sqrt(np.mean((y[test] - yhat) ** 2)))
+            rows.append({"tag": "forward", "model": model, "fold_id": f"S4-p{p}", "scheme": "S4",
+                         "test_period": p, "rmse": rmse, "mae": rmse, "r2": 0.1,
+                         "fit_seconds": 1.0, "predict_seconds": 0.1, "gpu_peak_mb": 0.0,
+                         "n_trials": 2, "params_json": "{}", "folds_hash": "h4"})
+    pd.DataFrame(rows).to_csv(root / "forward" / "metrics.csv", index=False)
+
+
+def test_forward_tag_report(tmp_path):
+    _write_tag(tmp_path, "main")
+    _write_forward(tmp_path)
+    tabs = build_report("forward", tmp_path, _period(), "main", n_boot=50)
+    tb = tmp_path / "forward" / "tables"
+    t4 = pd.read_csv(tb / "s4_by_period.csv", index_col=0)
+    assert list(t4.columns) == ["2", "3", "mean"]
+    assert (tmp_path / "forward" / "figures" / "rmse_s4_by_period.png").exists()
+    t = pd.read_csv(tb / "tests.csv")
+    assert set(t["scheme"]) == {"S4"} and (t["control"] == "xgboost").all()
+    assert (t["family"] == "exploratory").all()
+    per = pd.read_csv(tb / "s4_tests_by_period.csv")
+    assert set(per["period"]) == {2, 3} and (per["family"] == "exploratory").all()
+    assert "s2_by_period" not in tabs
+
+
+def test_sensitivity_tags_are_all_exploratory(tmp_path):
+    _write_tag(tmp_path, "main", models=BIG)
+    _write_tag(tmp_path, "sens2", models=BIG)
+    build_report("sens2", tmp_path, _period(), "main", n_boot=50)
+    for name in ("tests", "delta_p_tests", "tests_by_control"):
+        t = pd.read_csv(tmp_path / "sens2" / "tables" / f"{name}.csv")
+        assert (t["family"] == "exploratory").all() and t["p_holm"].isna().all(), name
+
+
+def test_delta_star_is_widest_90ci_limit(tmp_path):
+    _write_tag(tmp_path, "main", models=BIG)
+    build_report("main", tmp_path, _period(), "main", n_boot=200)
+    for name in ("tests", "delta_p_tests", "tests_by_control"):
+        t = pd.read_csv(tmp_path / "main" / "tables" / f"{name}.csv")
+        assert {"ci90_low", "ci90_high", "delta_star"} <= set(t.columns), name
+        assert np.allclose(t["delta_star"], np.maximum(t["ci90_low"].abs(), t["ci90_high"].abs()))
+        assert (t["delta_star"] >= t["diff"].abs() - 1e-12).all()
+        assert (t["ci_low"] <= t["ci90_low"] + 1e-12).all() and (t["ci90_high"] <= t["ci_high"] + 1e-12).all()

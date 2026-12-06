@@ -51,8 +51,9 @@ The steps, each also runnable alone:
 | 2 | `uv run python scripts/make_folds.py` | `results/folds.json` (deterministic outer folds S1, S2, S3) |
 | 3 | `uv run python scripts/run_models.py --models all --tag main` | `results/main/metrics.csv`, `results/main/preds/`, `results/environment.json` (other tags: `results/{tag}/environment.json`) |
 | 4 | `uv run python scripts/generate_report.py --tag main` | `results/main/tables/`, `results/main/figures/` |
-| 5 | `uv run python scripts/run_sensitivity.py` | `results/sens1`, `sens2`, `sens3`, `interpret` (options `--which`, `--models`, `--n-trials`) |
-| 6 | `uv run python scripts/generate_report.py --tag sens1 --reference-tag main` (same for `sens2`) | `results/sens1/tables/`, `results/sens2/tables/` |
+| 5 | `uv run python scripts/run_sensitivity.py` | `results/sens1`, `sens2`, `sens3`, `interpret`, `forward` (S4 expanding window, exploratory; options `--which`, `--models`, `--n-trials`) |
+| 6 | `uv run python scripts/generate_report.py --tag sens1 --reference-tag main` (same for `sens2` and `forward`) | `results/sens1/tables/`, `results/sens2/tables/`, `results/forward/tables/` |
+| 7 | `uv run python scripts/run_subgroups.py --tag main` | `results/main/tables/subgroups_s1.csv`, `subgroups_s2.csv`, `figures/subgroups_rmse_s1.png` (error by demographic subgroup, exploratory) |
 
 `run_models.py` is resumable (skips recorded model/fold pairs) and refuses to run if `results/folds.json` changed.
 In `metrics.csv`, `fit_seconds` = Optuna tuning time + final refit for classic models, and the fit alone for the

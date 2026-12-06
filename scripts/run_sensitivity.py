@@ -10,6 +10,8 @@ sens2: S1 and S2 without GADTotal/PSSTotal (same results/folds.json and folds ha
        S1 is needed so that generate_report can compute Delta_p for the reduced feature set.
 sens3: partial dependence (GAD 0..21, PSS 0..40) for the best GBDT and the 2 TFMs, fit on all rows.
        The best GBDT uses its most frequent tuned params across the S1 folds of main (no re-tuning).
+forward: S4 expanding window (train on periods < p, test on p; exploratory), tag "forward",
+       folds in results/forward/folds.json (results/folds.json and its hash are not touched).
 importance: permutation importance (every model except dummy) and
        TreeSHAP (best GBDT) on the S2 folds; figure "predictive importance by period". Predictive, not causal.
 """
@@ -26,7 +28,7 @@ import yaml  # noqa: E402
 
 from tfmshift.data import PREDICTORS, TARGET, clean, load_raw  # noqa: E402
 from tfmshift.environment import environment  # noqa: E402
-from tfmshift.folds import check_folds_match, load_folds, save_folds  # noqa: E402
+from tfmshift.folds import check_folds_match, load_folds, make_forward_folds, save_folds  # noqa: E402
 from tfmshift.interpret import (BATCHED, IMPORTANCE_MODELS, PD_GRIDS, partial_dependence_grid, permutation_by_fold,  # noqa: E402
                                 shap_best_gbdt, subsample_train)
 from tfmshift.models import make_estimator  # noqa: E402
@@ -39,7 +41,7 @@ RES = ROOT / "results"
 MAIN = RES / "main" / "metrics.csv"
 SIZES = (500, 1000, 2000)
 SEEDS = (0, 1, 2)
-ALL = ["sens1", "sens2", "sens3", "importance"]
+ALL = ["sens1", "sens2", "sens3", "importance", "forward"]
 
 
 def _write_environment(tag: str) -> None:
@@ -60,6 +62,14 @@ def run_sens2(df, all_folds, folds_hash, models, n_trials):
     folds = [f for f in all_folds if f.scheme in ("S1", "S2")]
     feats = [c for c in PREDICTORS if c not in ("GADTotal", "PSSTotal")]
     run(df, folds, folds_hash, models, RES, n_trials, features=feats, tag="sens2")
+
+
+def run_forward(df, models, n_trials):
+    _write_environment("forward")
+    folds = make_forward_folds(df)
+    check_folds_match(folds, df)
+    h = save_folds(folds, RES / "forward" / "folds.json")
+    run(df, folds, h, models, RES, n_trials, tag="forward")
 
 
 def most_frequent_params(main: pd.DataFrame, model: str) -> dict:
@@ -149,6 +159,8 @@ def main() -> None:
         run_sens3(df)
     if "importance" in which:
         run_importance(df, s2)
+    if "forward" in which:
+        run_forward(df, models, n_trials)
 
 
 if __name__ == "__main__":

@@ -24,7 +24,7 @@ COLORS = {  # Okabe-Ito: blues = GBDT, orange/vermillion = TFM, others neutral
     "xgboost": "#0072B2", "lightgbm": "#56B4E9", "catboost": "#332288",
     "tabpfn_v2": "#D55E00", "tabicl_v2": "#E69F00",
 }
-_INDEXED = ("s2_by_period", "s3_by_period", "delta_p", "s2_by_size")
+_INDEXED = ("s2_by_period", "s3_by_period", "s4_by_period", "delta_p", "s2_by_size")
 
 
 def _style(model: str) -> dict:
@@ -130,6 +130,13 @@ def _finish(df: pd.DataFrame, family: list[str]) -> pd.DataFrame:
     return df
 
 
+def _exploratory(df: pd.DataFrame) -> pd.DataFrame:
+    """Relabel a test table as exploratory (no Holm family): used for S4 (D-022)."""
+    if df.empty:
+        return df
+    return df.assign(family="exploratory", p_holm=np.nan, p_tost_holm=np.nan)
+
+
 def _others(wide, control, only):
     return [c for c in wide.columns if c not in (control, "dummy") and (only is None or c in only)]
 
@@ -180,20 +187,21 @@ def _wide(g: pd.DataFrame):
     return y.to_numpy(), full
 
 
-def _s2_tests(s2, control, n_boot, period_of_row, only=None, by_period=True):
+def _s2_tests(s2, control, n_boot, period_of_row, only=None, by_period=True, scheme="S2"):
+    """Paired bootstrap per (size, seed) group, pooled and per period; `scheme` labels the rows (S2 or S4)."""
     pooled, per_period = [], []
     for meta, g in _groups(s2):
         y, w = _wide(g)
         if control not in w:
-            warnings.warn(f"S2 tests skipped for group {meta}: control {control} has no complete "
+            warnings.warn(f"{scheme} tests skipped for group {meta}: control {control} has no complete "
                           "predictions", stacklevel=2)
             continue
-        pooled += _boot_family(y, w, control, n_boot, {"scheme": "S2", **meta}, only)
+        pooled += _boot_family(y, w, control, n_boot, {"scheme": scheme, **meta}, only)
         per = period_of_row.reindex(w.index).to_numpy()
         for p in np.unique(per) if by_period else []:
             sel = per == p
             per_period += _boot_family(y[sel], w[sel], control, n_boot,
-                                       {"scheme": "S2", **meta, "period": int(p)}, only)
+                                       {"scheme": scheme, **meta, "period": int(p)}, only)
     fam = ["scheme", "size", "subsample_seed"]
     return _finish(pd.DataFrame(pooled), fam), _finish(pd.DataFrame(per_period), fam + ["period"])
 
@@ -282,7 +290,9 @@ def _figures(tag_dir: Path, tabs: dict) -> None:
     fig_dir = tag_dir / "figures"
     fig_dir.mkdir(exist_ok=True)
     for key, name, xlab in (("s2_by_period", "rmse_s2_by_period.png", "Test period (S2)"),
-                            ("s3_by_period", "rmse_s3_by_period.png", "Test period (S3)")):
+                            ("s3_by_period", "rmse_s3_by_period.png", "Test period (S3)"),
+                            ("s4_by_period", "rmse_s4_by_period.png",
+                             "Test period (S4, expanding window: trained on earlier periods)")):
         if key in tabs:
             _lines(tabs[key].drop(columns="mean", errors="ignore"), fig_dir / name, xlab,
                    "RMSE (PHQ-8 points)")
@@ -337,7 +347,8 @@ def build_report(tag: str, results_dir: str | Path, period_of_row: pd.Series,
     has_size = bool(metrics["size"].notna().any())
     s1 = load_preds(tag_dir, metrics, "S1") if "S1" in schemes else pd.DataFrame()
     s2 = load_preds(tag_dir, metrics, "S2") if "S2" in schemes else pd.DataFrame()
-    for df_ in (s1, s2):
+    s4 = load_preds(tag_dir, metrics, "S4") if "S4" in schemes else pd.DataFrame()
+    for df_ in (s1, s2, s4):
         missing = set(df_.get("row_id", [])) - set(period_of_row.index)
         if missing:
             raise ValueError(f"period_of_row misses {len(missing)} row_ids found in predictions")
@@ -354,6 +365,11 @@ def build_report(tag: str, results_dir: str | Path, period_of_row: pd.Series,
         tests.append(pooled)
     if "S3" in schemes:
         tabs["s3_by_period"] = by_period(metrics, "S3")
+    if "S4" in schemes:  # exploratory (D-022): no confirmatory Holm family
+        tabs["s4_by_period"] = by_period(metrics, "S4")
+        pooled4, per4 = _s2_tests(s4, control, n_boot, period_of_row, scheme="S4")
+        tabs["s4_tests_by_period"] = _exploratory(per4)
+        tests.append(_exploratory(pooled4))
     if {"S1", "S2"} <= schemes and has_size:
         warnings.warn("delta_p table/tests skipped: tag has subsampled sizes (sensitivity tag)",
                       stacklevel=2)

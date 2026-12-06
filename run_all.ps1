@@ -44,5 +44,7 @@ if ($Quick) {
     Invoke-Step "run_sensitivity" @("scripts/run_sensitivity.py")
     Invoke-Step "report_sens1"    @("scripts/generate_report.py", "--tag", "sens1", "--reference-tag", "main")
     Invoke-Step "report_sens2"    @("scripts/generate_report.py", "--tag", "sens2", "--reference-tag", "main")
+    Invoke-Step "report_forward"  @("scripts/generate_report.py", "--tag", "forward", "--reference-tag", "main")
+    Invoke-Step "subgroups"       @("scripts/run_subgroups.py", "--tag", "main")
     Write-Host "Done. Tables in results/main/tables"
 }

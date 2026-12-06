@@ -26,5 +26,7 @@ else
   run run_sensitivity scripts/run_sensitivity.py
   run report_sens1 scripts/generate_report.py --tag sens1 --reference-tag main
   run report_sens2 scripts/generate_report.py --tag sens2 --reference-tag main
+  run report_forward scripts/generate_report.py --tag forward --reference-tag main
+  run subgroups scripts/run_subgroups.py --tag main
   echo "Done. Tables in results/main/tables"
 fi

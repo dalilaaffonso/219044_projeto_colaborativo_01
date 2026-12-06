@@ -27,6 +27,8 @@ def row_errors(preds: pd.DataFrame) -> pd.DataFrame:
 
     S1 has one prediction per repetition; averaging first keeps each person once in the bootstrap.
     """
+    if "size" in preds and preds["size"].nunique(dropna=True) > 1:
+        raise ValueError("predictions mix training sizes (sensitivity tag): run per size, not pooled")
     e = preds.assign(_err=preds["yhat"] - preds["y"])
     e["_se"] = e["_err"] ** 2
     return e.groupby(["model", "row_id"], as_index=False).agg(se=("_se", "mean"), err=("_err", "mean"))
@@ -73,9 +75,14 @@ def _boot(se: np.ndarray, err: np.ndarray, se_rest: np.ndarray, n_boot: int, see
 def subgroup_table(errors: pd.DataFrame, demo: pd.DataFrame, groups: dict[str, list[str]] = SUBGROUPS,
                    n_boot: int = 2000, seed: int = 42, min_n: int = 10) -> pd.DataFrame:
     """One row per (model, variable, group); RMSE/bias CIs are NaN if n < min_n, the gap CI also if n_rest < min_n."""
+    if demo["row_id"].duplicated().any():
+        raise ValueError("demographics row_id must be unique")
+    missing = set(errors["row_id"]) - set(demo["row_id"])
+    if missing:
+        raise ValueError(f"{len(missing)} predicted row_ids are missing from the demographics")
     rows = []
     for model, e in errors.groupby("model", sort=True):
-        d = demo.merge(e, on="row_id", how="inner")
+        d = demo.merge(e, on="row_id", how="inner", validate="one_to_one")
         se, err = d["se"].to_numpy(), d["err"].to_numpy()
         for var, label, mask, known in group_masks(d, groups):
             rest = known & ~mask

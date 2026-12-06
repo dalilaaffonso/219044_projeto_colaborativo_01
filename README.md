@@ -97,6 +97,9 @@ The complete lock is in `uv.lock`.
   confirmatory tests with each of XGBoost, LightGBM and CatBoost as control (robustness to the choice); `generate_report.py --control NAME` overrides the control.
 - **Smallest supported equivalence margin (`delta_star`).** For every test row, `delta_star = max(|ci90_low|, |ci90_high|)` (90% CI:
   corrected t in S1, bootstrap percentile elsewhere): the narrowest margin the data still declare equivalent, independent of the ±1 margin.
+  `delta_star` is not multiplicity-adjusted. In exploratory rows only the Holm columns are blanked: their `p_tost` and `delta_star`
+  are descriptive too. The `mean` column of `s4_by_period.csv` averages periods 2-6 (S4 has no period 1), so it is not comparable
+  to the S2 mean over periods 1-6.
 - **Equivalence (TOST, D-016).** `p_tost` tests equivalence within ±1 PHQ point (`equivalence_margin`, the practical-relevance
   threshold fixed in the protocol before any result; lenient, ≈ 43% of the best model's gain over the mean predictor, so secondary since D-019); `p_tost_holm` uses the same confirmatory family as `p_holm`. Corrected t (S1):
   max of the two one-sided corrected t-tests; bootstrap (S2, Delta_p): max of the +1-smoothed tail shares beyond ±margin, so

@@ -1,4 +1,5 @@
-"""Deterministic outer folds: S1 (stratified random), S2 (leave-one-period-out), S3 (forward)."""
+"""Deterministic outer folds: S1 (stratified random), S2 (leave-one-period-out), S3 (forward from period 1),
+S4 (expanding window, exploratory)."""
 
 from __future__ import annotations
 
@@ -21,7 +22,7 @@ N_SPLITS = 5
 @dataclass(frozen=True)
 class Fold:
     id: str
-    scheme: Literal["S1", "S2", "S3"]
+    scheme: Literal["S1", "S2", "S3", "S4"]
     train: np.ndarray
     test: np.ndarray
     rep: int | None
@@ -60,6 +61,18 @@ def make_folds(df: pd.DataFrame) -> list[Fold]:
     return folds
 
 
+def make_forward_folds(df: pd.DataFrame) -> list[Fold]:
+    """S4 expanding window (past -> future): train on periods < p, test on period p, p = 2..last.
+
+    Exploratory, saved apart from results/folds.json so the main folds hash is unchanged.
+    """
+    period = df[GROUP].to_numpy().astype(int)
+    idx = np.arange(len(df))
+    periods = sorted(set(period.tolist()))
+    return [_fold(f"S4-p{p}", "S4", idx[period < p], idx[period == p], test_period=p)
+            for p in periods[1:]]
+
+
 def _to_obj(x: Fold) -> dict:
     return {
         "id": x.id,
@@ -94,7 +107,8 @@ def check_folds_match(folds: list[Fold], df: pd.DataFrame) -> None:
     """Raise ValueError if positional folds do not fit the cleaned frame.
 
     Guards against a stale folds.json after a change in clean(): every index must be
-    in range, and each S2 fold must test exactly its period and train on the others.
+    in range, each S2 fold must test exactly its period and train on the others, and
+    each S4 fold must test its period and train only on earlier periods.
     """
     n = len(df)
     periods = df[GROUP].to_numpy()
@@ -105,3 +119,6 @@ def check_folds_match(folds: list[Fold], df: pd.DataFrame) -> None:
         if f.scheme == "S2":
             if not (periods[f.test] == f.test_period).all() or (periods[f.train] == f.test_period).any():
                 raise ValueError(f"fold {f.id}: rows do not match test_period={f.test_period}")
+        if f.scheme == "S4":
+            if not (periods[f.test] == f.test_period).all() or (periods[f.train] >= f.test_period).any():
+                raise ValueError(f"fold {f.id}: S4 must train on periods < {f.test_period} and test on it")

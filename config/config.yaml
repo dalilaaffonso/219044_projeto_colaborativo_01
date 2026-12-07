@@ -6,6 +6,12 @@ paths:
   cache_dir: results/cache
 raw_sha256: c02e683147eae4312f182ea69a695d3c33fabbdfd4da2b0b68d7b8cf059aefe0
 raw_sps_sha256: 1c094539b97218501816cdd12c647c8ab48fd86deed2c2762733c21ca7ea6299
+# DOCUMENTATION ONLY: no script reads this block. Seeds are fixed in code; keep them in sync
+# (tests/test_config_seeds.py checks all three):
+#   model: runner.py (_run_one: make_estimator/make_tfm/tune seed=42), tuning.py (inner CV random_state=42,
+#          TPESampler seed=42 via tune(seed=42))
+#   s1: folds.py S1_SEEDS
+#   sens1_subsample: scripts/run_sensitivity.py SEEDS
 seeds:
   model: 42
   s1: [0, 1, 2, 3, 4]

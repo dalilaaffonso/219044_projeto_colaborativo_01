@@ -8,9 +8,16 @@ Predictive error only: a larger error in a group is not a causal statement about
 from __future__ import annotations
 
 from collections.abc import Iterator
+from pathlib import Path
 
-import numpy as np
-import pandas as pd
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+
+from tfmshift.report import COLORS, load_metrics, load_preds  # noqa: E402
 
 SUBGROUPS: dict[str, list[str]] = {
     "gender": ["Woman", "Man", "Anothergender"],
@@ -19,6 +26,7 @@ SUBGROUPS: dict[str, list[str]] = {
     "sexual_orientation": ["Hetero"],
     "first_gen": ["Firstgen"],
 }
+FIG_MODELS = ("catboost", "tabicl_v2", "tabpfn_v2")
 _CI = ("rmse_ci_low", "rmse_ci_high", "bias_ci_low", "bias_ci_high", "gap_ci_low", "gap_ci_high")
 
 
@@ -99,3 +107,41 @@ def subgroup_table(errors: pd.DataFrame, demo: pd.DataFrame, groups: dict[str, l
     out["family"] = "exploratory"
     out["method"] = f"percentile bootstrap over persons ({n_boot}), 95% CI; gap = RMSE(group) - RMSE(rest)"
     return out
+
+
+def _figure(t: pd.DataFrame, path: Path) -> None:
+    t = t[t["model"].isin(FIG_MODELS)]
+    labels = list(dict.fromkeys(f"{v}: {g} (n={n})" for v, g, n in zip(t["variable"], t["group"], t["n"])))
+    fig, ax = plt.subplots(figsize=(8, 0.38 * len(labels) + 1.2))
+    for k, m in enumerate(FIG_MODELS):
+        s = t[t["model"] == m]
+        yy = [labels.index(f"{v}: {g} (n={n})") + (k - 1) * 0.22 for v, g, n in zip(s["variable"], s["group"], s["n"])]
+        ax.errorbar(s["rmse"], yy, xerr=[s["rmse"] - s["rmse_ci_low"], s["rmse_ci_high"] - s["rmse"]],
+                    fmt="o", ms=4, capsize=2, color=COLORS[m], label=m)
+    ax.set_yticks(range(len(labels)), labels, fontsize=8)
+    ax.invert_yaxis()
+    ax.set_xlabel("RMSE (PHQ-8 points), S1 out-of-fold, 95% bootstrap CI\n(predictive error, not causal)")
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    fig.savefig(path, dpi=200)
+    plt.close(fig)
+
+
+def write_subgroups(root: Path, cfg: dict, tag: str = "main") -> None:
+    """Write results/{tag}/tables/subgroups_s{1,2}.csv and figures/subgroups_rmse_s1.png.
+
+    S1: each person's error is averaged over the 5 repetitions before the bootstrap over persons.
+    """
+    cols = ["row_id"] + [c for cs in SUBGROUPS.values() for c in cs]
+    demo = pd.read_csv(root / cfg["paths"]["analytic_csv"], usecols=cols)
+    tag_dir = root / "results" / tag
+    metrics = load_metrics(tag_dir)
+    (tag_dir / "tables").mkdir(exist_ok=True)
+    (tag_dir / "figures").mkdir(exist_ok=True)
+    for scheme in ("S1", "S2"):
+        preds = load_preds(tag_dir, metrics, scheme)
+        t = subgroup_table(row_errors(preds), demo, n_boot=cfg["n_boot"])
+        t.to_csv(tag_dir / "tables" / f"subgroups_{scheme.lower()}.csv", index=False)
+        if scheme == "S1":
+            _figure(t, tag_dir / "figures" / "subgroups_rmse_s1.png")
+    print("subgroup tables written to", tag_dir / "tables")

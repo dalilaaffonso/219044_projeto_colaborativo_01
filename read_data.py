@@ -1,7 +1,7 @@
 """Read the raw data, build the analytic table, write the EDA and the cross-validation folds.
 
-Usage: uv run python read_data.py
-       uv run python read_data.py --skip-eda --skip-folds
+Usage: python read_data.py
+       python read_data.py --skip-eda --skip-folds
 """
 
 import argparse

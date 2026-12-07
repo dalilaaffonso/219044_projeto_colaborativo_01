@@ -1,8 +1,8 @@
 """Run the models and the sensitivity analyses on the saved folds (resumable).
 
-Usage: uv run python run_models.py                      # everything (GPU needed for the TabPFN models)
-       uv run python run_models.py --quick              # small CPU run, not the numbers of the paper
-       uv run python run_models.py --analyses main --models dummy,ridge --schemes S2 --n-trials 2 --tag smoke
+Usage: python run_models.py                      # everything (GPU needed for the TabPFN models)
+       python run_models.py --quick              # small CPU run, not the numbers of the paper
+       python run_models.py --analyses main --models dummy,ridge --schemes S2 --n-trials 2 --tag smoke
 
 Analyses: main, sens1, sens2, sens3, importance, forward, tabpfn_noytf ("all" = every one, in this order).
 """
@@ -25,7 +25,8 @@ QUICK = {"analyses": "main", "models": "dummy,ridge,xgboost", "schemes": "S1,S2"
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--analyses", default=",".join(ALL_ANALYSES),
-                    help="comma list or 'all' (default: %(default)s)")
+                    help="comma list or 'all'; valid names: " + ", ".join(ALL_ANALYSES)
+                    + " (default: %(default)s)")
     ap.add_argument("--models", default="all",
                     help="comma list or 'all'; used by main, sens1, sens2 and forward (default: %(default)s)")
     ap.add_argument("--schemes", default="S1,S2,S3", help="main only (default: %(default)s)")

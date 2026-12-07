@@ -61,3 +61,28 @@ def test_analyze_skips_missing_tag(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(ar, "ROOT", tmp_path)
     ar.main(["--quick"])
     assert "skip quick" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("present, expect_figs", [
+    (("main",), False),
+    (("main", "forward"), False),
+    (("main", "sens1"), False),
+    (("main", "sens1", "forward"), True),
+])
+def test_paper_figures_need_forward_and_sens1(tmp_path, monkeypatch, capsys, present, expect_figs):
+    (tmp_path / "config").mkdir()
+    shutil.copy(ROOT / "config" / "config.yaml", tmp_path / "config" / "config.yaml")
+    for tag in present:
+        (tmp_path / "results" / tag).mkdir(parents=True)
+        (tmp_path / "results" / tag / "metrics.csv").write_text("model\n")
+    ar = _load("analyze_results.py")
+    calls = []
+    monkeypatch.setattr(ar, "ROOT", tmp_path)
+    monkeypatch.setattr(ar, "report_tag", lambda *a, **k: None)
+    monkeypatch.setattr(ar, "write_subgroups", lambda *a, **k: None)
+    monkeypatch.setattr(ar, "make_paper_figures", lambda root: calls.append(root))
+    ar.main([])
+    out = capsys.readouterr().out
+    assert bool(calls) is expect_figs
+    if not expect_figs:
+        assert "skip paper figures" in out

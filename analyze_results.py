@@ -1,8 +1,8 @@
 """Build the tables and figures from the saved results (results/<tag>/).
 
-Usage: uv run python analyze_results.py
-       uv run python analyze_results.py --quick               # only results/quick/
-       uv run python analyze_results.py --control lightgbm    # GBDT control override for the main report
+Usage: python analyze_results.py
+       python analyze_results.py --quick               # only results/quick/
+       python analyze_results.py --control lightgbm    # GBDT control override for the main report
 
 Steps whose results/<tag>/metrics.csv is missing are skipped.
 """
@@ -54,7 +54,10 @@ def main(argv: list[str] | None = None) -> None:
             report_tabpfn_noytf(ROOT)
         except ValueError as e:
             raise SystemExit(str(e))
-    make_paper_figures(ROOT)
+    if all((ROOT / "results" / t / "metrics.csv").exists() for t in ("forward", "sens1")):
+        make_paper_figures(ROOT)
+    else:
+        print("skip paper figures: results/forward/metrics.csv or results/sens1/metrics.csv not found")
 
 
 if __name__ == "__main__":

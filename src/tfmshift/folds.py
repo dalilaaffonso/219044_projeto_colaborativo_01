@@ -108,7 +108,10 @@ def check_folds_match(folds: list[Fold], df: pd.DataFrame) -> None:
 
     Guards against a stale folds.json after a change in clean(): every index must be
     in range, each S2 fold must test exactly its period and train on the others, and
-    each S4 fold must test its period and train only on earlier periods.
+    each S4 fold must test its period and train only on earlier periods. Each S1 fold
+    must have disjoint train/test and, per repetition, the test parts must cover every
+    row exactly once. Each S3 fold must train on all of the first period and test on
+    exactly its own period.
     """
     n = len(df)
     periods = df[GROUP].to_numpy()
@@ -122,3 +125,15 @@ def check_folds_match(folds: list[Fold], df: pd.DataFrame) -> None:
         if f.scheme == "S4":
             if not (periods[f.test] == f.test_period).all() or (periods[f.train] >= f.test_period).any():
                 raise ValueError(f"fold {f.id}: S4 must train on periods < {f.test_period} and test on it")
+        if f.scheme == "S1" and np.intersect1d(f.train, f.test).size:
+            raise ValueError(f"fold {f.id}: S1 train and test overlap")
+        if f.scheme == "S3":
+            first = periods.min()
+            if (not (periods[f.test] == f.test_period).all() or (periods[f.train] != first).any()
+                    or f.train.size != (periods == first).sum() or f.test.size != (periods == f.test_period).sum()
+                    or f.test_period == first):
+                raise ValueError(f"fold {f.id}: S3 must train on period {first} and test on period {f.test_period}")
+    for rep in sorted({f.rep for f in folds if f.scheme == "S1"}):
+        tested = np.concatenate([f.test for f in folds if f.scheme == "S1" and f.rep == rep])
+        if tested.size != n or np.unique(tested).size != n:
+            raise ValueError(f"S1 rep {rep}: test parts must cover every one of the {n} rows exactly once")

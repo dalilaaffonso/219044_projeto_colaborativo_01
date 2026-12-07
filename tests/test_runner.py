@@ -157,13 +157,23 @@ def test_missing_folds_hash_counts_as_mismatch(tiny, tmp_path):
 
 # --- MEDIUM-5 (revisão 2026-12-03): vazamento de ponta a ponta ---
 
-@pytest.mark.parametrize("name", ["dummy", "ridge"])
-def test_run_one_ignores_test_targets(tiny, name):
+def _leak_folds(df):
+    """S2 (folds[0] = leave-period-1-out) and S4 (train periods < 4, test period 4) on the tiny frame."""
+    g = df[GROUP].to_numpy()
+    idx = np.arange(len(df))
+    s2 = Fold("S2-p1", "S2", idx[g != 1], idx[g == 1], None, 1)
+    s4 = Fold("S4-p4", "S4", idx[g < 4], idx[g == 4], None, 4)
+    return {"S2": s2, "S4": s4}
+
+
+@pytest.mark.parametrize("scheme", ["S2", "S4"])
+@pytest.mark.parametrize("name", ["dummy", "ridge", "rf", "xgboost", "lightgbm", "catboost", "mlp"])
+def test_run_one_ignores_test_targets(tiny, name, scheme):
     """Mudar o y das linhas de teste não pode mudar params tunados nem predições:
-    tuning, pré-processamento e ajuste só veem o treino externo."""
+    tuning, pré-processamento e ajuste só veem o treino externo (S2 agrupado e S4 janela crescente)."""
     from tfmshift.runner import _run_one
-    df, folds = tiny
-    fold = folds[0]
+    df, _ = tiny
+    fold = _leak_folds(df)[scheme]
     preds_a, row_a = _run_one(name, fold, df, 2, PREDICTORS, allow_cpu=True)
     pert = df.copy()
     pert.iloc[fold.test, pert.columns.get_loc(TARGET)] += 1000.0

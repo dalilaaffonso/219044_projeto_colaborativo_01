@@ -111,10 +111,10 @@ def mean_ranks_table(metrics: pd.DataFrame) -> pd.DataFrame:
 def _finish(df: pd.DataFrame, family: list[str]) -> pd.DataFrame:
     """Holm, the practical-relevance flag and the TOST equivalence p.
 
-    Spec (T09 sec. 5): Holm over the p-values of each foundation model against ONE control, so the
+    Study protocol: Holm over the p-values of each foundation model against ONE control, so the
     confirmatory family is the TFMs only, within each group of columns `family`. Every other model
     keeps its p_raw (p_holm = NaN) and is labelled exploratory in column `family`.
-    TOST: margin = PRACTICAL (fixed in T09 before the results); p_tost_holm uses the same family.
+    TOST: margin = PRACTICAL (fixed in the study protocol before the results); p_tost_holm uses the same family.
     """
     if df.empty:
         return df

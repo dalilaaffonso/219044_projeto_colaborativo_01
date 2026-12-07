@@ -23,6 +23,9 @@ Course project, 219044 Introduction to Data Science, UFJF (Prof. Leonardo Goliat
 - For the full experiment: an NVIDIA GPU with CUDA. The tabular foundation models refuse to run without CUDA
   (`make_tfm` raises `RuntimeError`). The main run used an RTX 3060 (12 GB), driver 621.01, CUDA 12.8 (PyTorch `cu128` wheels).
 - Classic models (dummy, ridge, RF, XGBoost, LightGBM, CatBoost, MLP) run on CPU.
+- `requirements.txt` pins the CUDA 12.8 build of torch (`torch==2.11.0+cu128`), which targets Linux and Windows with an NVIDIA
+  GPU. On macOS or a CPU-only machine, install torch from PyPI first (`pip install torch`), then the remaining packages (the
+  other pins in `requirements.txt`, without the torch line), and use `--quick`.
 - The TabPFN v2 and TabICL v2 checkpoints are downloaded from Hugging Face on first use (no account or token needed);
   see `docs/tfm-versions.md`.
 
@@ -56,9 +59,11 @@ Options (also in `python <script> --help`):
 | `run_models.py` | `--models` | comma list or `all`; used by main, sens1, sens2 and forward (default: all) |
 | `run_models.py` | `--schemes` | main only (default: S1,S2,S3) |
 | `run_models.py` | `--n-trials` | tuning trials (default: `n_trials` from `config/config.yaml`) |
-| `run_models.py` | `--tag` | main only: write to `results/<tag>/` (default: main) |
-| `run_models.py` | `--quick` | same as `--analyses main --models dummy,ridge,xgboost --schemes S1,S2 --n-trials 2 --tag quick` (CPU) |
-| `analyze_results.py` | `--quick` | only report the `results/quick/` run of `run_models.py --quick` |
+| `run_models.py` | `--tag` | main only: write to `results/<tag>/` (default: main); report it with `analyze_results.py --tag` |
+| `run_models.py` | `--quick` | overrides the other options; same as `--analyses main --models dummy,ridge,xgboost --schemes S1,S2 --n-trials 2 --tag quick` (CPU) |
+| `analyze_results.py` | `--quick` | overrides the other options; only report the `results/quick/` run of `run_models.py --quick` |
+| `analyze_results.py` | `--tag TAG` | report only `results/<tag>/` (no sensitivity, subgroup or paper-figure steps) when not `main` (default: main) |
+| `analyze_results.py` | `--reference-tag TAG` | tag providing the reference S1/S2 results for `--tag` (default: main); use `--tag X --reference-tag X` for a custom `run_models.py --tag X` run |
 | `analyze_results.py` | `--control NAME` | GBDT used as control in the main report (default: best GBDT by mean S1 RMSE) |
 
 Smoke test (CPU only, a few minutes):
@@ -71,13 +76,17 @@ Quick mode runs `dummy,ridge,xgboost` on schemes S1 and S2 with `n_trials=2`, ta
 (XGBoost is there so the report has a GBDT control) and skips the sensitivity analyses (they need the GPU models).
 **It only checks that the pipeline runs end to end; its numbers are not the paper's results.**
 
-`run_models.py` is resumable (skips recorded model/fold pairs) and refuses to run if `results/folds.json` changed.
+`run_models.py` is resumable for main, sens1, sens2, forward and tabpfn_noytf (it skips recorded model/fold pairs) and refuses
+to run if `results/folds.json` changed. sens3 and importance always refit and overwrite their outputs
+(`results/sens3/`, `results/interpret/`). Without CUDA it stops with a one-line message before writing anything when a
+foundation model is requested.
 `analyze_results.py` skips every step whose `results/<tag>/metrics.csv` is missing (the paper figures need both
 `results/forward/` and `results/sens1/`). In `metrics.csv`, `fit_seconds` = Optuna tuning time + final refit for classic models,
 and the fit alone for the (untuned) foundation models, whose inference cost shows up in `predict_seconds`.
 
 Tests: `pytest -m "not gpu"` (CPU-only machines; GPU tests are marked `gpu`) or `pytest -v` for all of them.
-The notebooks in `notebooks/` read the saved aggregate tables (`01_eda.ipynb`, `02_results.ipynb`).
+The notebooks in `notebooks/` read the saved aggregate tables (`01_eda.ipynb`, `02_results.ipynb`). Jupyter is not in
+`requirements.txt`; open them with `pip install jupyter` and `jupyter lab`, or `uv run --with jupyter jupyter lab`.
 
 ## Repository layout
 
@@ -163,6 +172,8 @@ results/folds.json   outer folds
 results/eda/         descriptive EDA per period (tables/, figures/)
 results/main/        metrics.csv, preds/, tables/, figures/   (main experiment)
 results/sens1..3/    sensitivity analyses;  results/forward/  S4 expanding window (exploratory)
+results/sens_tabpfn_noytf/  `tabpfn_noytf`: TabPFN v2 without its internal target power transform (exploratory
+                     sensitivity, S1 only, outside the confirmatory family): metrics.csv, preds/, summary.csv, comparisons.csv
 results/interpret/   SHAP / importance;  results/paper_figures/  figures of the paper
 results/environment.json (main run; other tags keep theirs in results/{tag}/environment.json), results/data_report.json, results/logs/
 docs/tfm-versions.md exact foundation-model versions, checkpoints and licenses

@@ -107,7 +107,7 @@ def test_delta_bootstrap_point_is_mean_of_per_rep_rmse():
     assert dm == pytest.approx(np.mean(parts))
 
 
-# ---- TOST (equivalence): margin = practical-relevance threshold (1 PHQ point, T09)
+# ---- TOST (equivalence): margin = practical-relevance threshold (1 PHQ point, fixed in the study protocol)
 def test_corrected_tost_known_value():
     from scipy import stats as sps
     d = np.array([1, 2, 3, 4, 5.0])

@@ -1,0 +1,68 @@
+"""Run the models and the sensitivity analyses on the saved folds (resumable).
+
+Usage: uv run python run_models.py                      # everything (GPU needed for the TabPFN models)
+       uv run python run_models.py --quick              # small CPU run, not the numbers of the paper
+       uv run python run_models.py --analyses main --models dummy,ridge --schemes S2 --n-trials 2 --tag smoke
+
+Analyses: main, sens1, sens2, sens3, importance, forward, tabpfn_noytf ("all" = every one, in this order).
+"""
+
+import argparse
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / "src"))
+
+from tfmshift.runner import MODELS  # noqa: E402
+from tfmshift.sensitivity import ANALYSES, run_sensitivity  # noqa: E402
+from tfmshift.workflow import load_config, run_main  # noqa: E402
+
+ALL_ANALYSES = ["main", *ANALYSES, "tabpfn_noytf"]
+QUICK = {"analyses": "main", "models": "dummy,ridge,xgboost", "schemes": "S1,S2", "n_trials": 2, "tag": "quick"}
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--analyses", default=",".join(ALL_ANALYSES),
+                    help="comma list or 'all' (default: %(default)s)")
+    ap.add_argument("--models", default="all",
+                    help="comma list or 'all'; used by main, sens1, sens2 and forward (default: %(default)s)")
+    ap.add_argument("--schemes", default="S1,S2,S3", help="main only (default: %(default)s)")
+    ap.add_argument("--n-trials", type=int, default=None, help="tuning trials (default: n_trials from config)")
+    ap.add_argument("--tag", default="main", help="main only: results/<tag>/ (default: %(default)s)")
+    ap.add_argument("--quick", action="store_true",
+                    help="same as --analyses main --models dummy,ridge,xgboost --schemes S1,S2 "
+                         "--n-trials 2 --tag quick (CPU; not the numbers of the paper)")
+    return ap
+
+
+def resolve(args: argparse.Namespace) -> dict:
+    if args.quick:
+        args = argparse.Namespace(**{**vars(args), **QUICK})
+    analyses = ALL_ANALYSES if args.analyses == "all" else [a.strip() for a in args.analyses.split(",")]
+    unknown = sorted(set(analyses) - set(ALL_ANALYSES))
+    if unknown:
+        build_parser().error(f"unknown analyses: {unknown}; valid: {ALL_ANALYSES}")
+    models = MODELS if args.models == "all" else [m.strip() for m in args.models.split(",")]
+    return {"analyses": analyses, "models": list(models), "n_trials": args.n_trials, "tag": args.tag,
+            "schemes": {s.strip() for s in args.schemes.split(",")}}
+
+
+def main(argv: list[str] | None = None) -> None:
+    r = resolve(build_parser().parse_args(argv))
+    cfg = load_config(ROOT)
+    try:
+        if "main" in r["analyses"]:
+            run_main(ROOT, cfg, r["models"], r["schemes"], r["n_trials"], r["tag"])
+        sens = [a for a in ANALYSES if a in r["analyses"]]
+        if sens:
+            run_sensitivity(ROOT, cfg, sens, r["models"], r["n_trials"])
+        if "tabpfn_noytf" in r["analyses"]:
+            run_main(ROOT, cfg, ["tabpfn_v2_noytf"], {"S1"}, r["n_trials"], "sens_tabpfn_noytf")
+    except ValueError as e:
+        raise SystemExit(str(e))
+
+
+if __name__ == "__main__":
+    main()

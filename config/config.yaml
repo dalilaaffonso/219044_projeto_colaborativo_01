@@ -11,7 +11,7 @@ raw_sps_sha256: 1c094539b97218501816cdd12c647c8ab48fd86deed2c2762733c21ca7ea6299
 #   model: runner.py (_run_one: make_estimator/make_tfm/tune seed=42), tuning.py (inner CV random_state=42,
 #          TPESampler seed=42 via tune(seed=42))
 #   s1: folds.py S1_SEEDS
-#   sens1_subsample: scripts/run_sensitivity.py SEEDS
+#   sens1_subsample: src/tfmshift/sensitivity.py SEEDS
 seeds:
   model: 42
   s1: [0, 1, 2, 3, 4]

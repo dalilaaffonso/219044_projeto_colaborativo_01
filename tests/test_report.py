@@ -310,7 +310,7 @@ def test_delta_star_is_widest_90ci_limit(tmp_path):
 
 
 def test_quick_mode_models_without_tfms(tmp_path):
-    """run_all --quick runs only dummy, ridge and xgboost: the report must not need a TFM."""
+    """run_models.py --quick runs only dummy, ridge and xgboost: the report must not need a TFM."""
     _write_tag(tmp_path, "quick", models={"dummy": 4.0, "ridge": 3.0, "xgboost": 2.0})
     tabs = build_report("quick", tmp_path, _period(), "quick", n_boot=50)
     assert "s1_summary" in tabs

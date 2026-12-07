@@ -1,63 +1,110 @@
-# tfmshift
+# Tabular Foundation Models versus Tuned Gradient Boosting for Estimating Depressive-Symptom Severity in College Students Across Pandemic Periods
+
+## Objective
 
 Reproducible pipeline comparing optimized gradient-boosted trees (XGBoost, LightGBM, CatBoost) and classic baselines
 (Random Forest, MLP, Ridge, mean predictor) with tabular foundation models (TabPFN v2, TabICL v2) for **PHQ-8 depression
 score regression** in a student mental-health dataset under **temporal shift** (pre / during / post pandemic periods).
-Course project, UFJF 219044 (Introduction to Data Science).
+The code lives in the Python package `tfmshift` (`src/tfmshift/`).
+
+## Team
+
+Course project, 219044 Introduction to Data Science, UFJF (Prof. Leonardo Goliatt).
+
+| Member | Role |
+|--------|------|
+| Pilar Cardoso da Silva | Lead, modelling |
+| Dalila Marques | Data |
+| Iris Gorne | Writing |
 
 ## Requirements
 
-- Python 3.12 (pinned in `pyproject.toml`: `>=3.12,<3.13`) and [uv](https://docs.astral.sh/uv/).
+- Python 3.12 (pinned in `pyproject.toml`: `>=3.12,<3.13`).
 - For the full experiment: an NVIDIA GPU with CUDA. The tabular foundation models refuse to run without CUDA
   (`make_tfm` raises `RuntimeError`). The main run used an RTX 3060 (12 GB), driver 621.01, CUDA 12.8 (PyTorch `cu128` wheels).
 - Classic models (dummy, ridge, RF, XGBoost, LightGBM, CatBoost, MLP) run on CPU.
+- `requirements.txt` pins the CUDA 12.8 build of torch (`torch==2.11.0+cu128`), which targets Linux and Windows with an NVIDIA
+  GPU. On macOS or a CPU-only machine, install torch from PyPI first (`pip install torch`), then the remaining packages (the
+  other pins in `requirements.txt`, without the torch line), and use `--quick`.
 - The TabPFN v2 and TabICL v2 checkpoints are downloaded from Hugging Face on first use (no account or token needed);
   see `docs/tfm-versions.md`.
 
+## Install
+
+```bash
+python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
+pip install -r requirements.txt                       # Python 3.12; pinned versions exported from uv.lock
+```
+
+Alternatively, with [uv](https://docs.astral.sh/uv/): `uv sync` (installs the locked environment from `uv.lock`; then prefix the
+commands below with `uv run`).
+
 ## How to run
 
+The main sequence (each step reads what the previous one wrote):
+
 ```bash
-uv sync                      # installs the locked environment (uv.lock)
-uv run pytest -m "not gpu"   # tests; on CPU-only machines use this form (GPU tests are marked `gpu`)
-uv run pytest -v             # all tests, including the GPU ones
+python read_data.py        # raw data -> data/processed/analytic.csv, EDA, folds
+python run_models.py       # fits the models on the folds, plus the sensitivity analyses (GPU for TabPFN/TabICL)
+python analyze_results.py  # tables, statistical tests and figures
 ```
 
-Full pipeline (read data, make folds, run all models, report, sensitivity analyses):
+Options (also in `python <script> --help`):
 
-```powershell
-.\run_all.ps1                # Windows
-```
-```bash
-./run_all.sh                 # POSIX
-```
+| Script | Option | Meaning |
+|--------|--------|---------|
+| `read_data.py` | `--skip-eda` | do not write the descriptive EDA (`results/eda/`) |
+| `read_data.py` | `--skip-folds` | do not write the S1/S2/S3 folds (`results/folds.json`) |
+| `run_models.py` | `--analyses` | comma list or `all` of: main, sens1, sens2, sens3, importance, forward, tabpfn_noytf (default: all) |
+| `run_models.py` | `--models` | comma list or `all`; used by main, sens1, sens2 and forward (default: all) |
+| `run_models.py` | `--schemes` | main only (default: S1,S2,S3) |
+| `run_models.py` | `--n-trials` | tuning trials (default: `n_trials` from `config/config.yaml`) |
+| `run_models.py` | `--tag` | main only: write to `results/<tag>/` (default: main); report it with `analyze_results.py --tag` |
+| `run_models.py` | `--quick` | overrides the other options; same as `--analyses main --models dummy,ridge,xgboost --schemes S1,S2 --n-trials 2 --tag quick` (CPU) |
+| `analyze_results.py` | `--quick` | overrides the other options; only report the `results/quick/` run of `run_models.py --quick` |
+| `analyze_results.py` | `--tag TAG` | report only `results/<tag>/` (no sensitivity, subgroup or paper-figure steps) when not `main` (default: main) |
+| `analyze_results.py` | `--reference-tag TAG` | tag providing the reference S1/S2 results for `--tag` (default: main); use `--tag X --reference-tag X` for a custom `run_models.py --tag X` run |
+| `analyze_results.py` | `--control NAME` | GBDT used as control in the main report (default: best GBDT by mean S1 RMSE) |
 
 Smoke test (CPU only, a few minutes):
 
-```powershell
-.\run_all.ps1 -Quick         # or: ./run_all.sh --quick
+```bash
+python read_data.py && python run_models.py --quick && python analyze_results.py --quick
 ```
 
 Quick mode runs `dummy,ridge,xgboost` on schemes S1 and S2 with `n_trials=2`, tag `quick`, reports against itself
-(`--reference-tag quick`; XGBoost is there so the report has a GBDT control) and skips the sensitivity analyses
-(they need the GPU models). **It only checks that the pipeline runs end to end; its numbers are not the paper's results.**
-It was tested in a fresh `git clone` followed by `uv sync` (about 2.5 min, 93 model-fold runs).
+(XGBoost is there so the report has a GBDT control) and skips the sensitivity analyses (they need the GPU models).
+**It only checks that the pipeline runs end to end; its numbers are not the paper's results.**
 
-The steps, each also runnable alone:
+`run_models.py` is resumable for main, sens1, sens2, forward and tabpfn_noytf (it skips recorded model/fold pairs) and refuses
+to run if `results/folds.json` changed. sens3 and importance always refit and overwrite their outputs
+(`results/sens3/`, `results/interpret/`). Without CUDA it stops with a one-line message before writing anything when a
+foundation model is requested.
+`analyze_results.py` skips every step whose `results/<tag>/metrics.csv` is missing (the paper figures need both
+`results/forward/` and `results/sens1/`). In `metrics.csv`, `fit_seconds` = Optuna tuning time + final refit for classic models,
+and the fit alone for the (untuned) foundation models, whose inference cost shows up in `predict_seconds`.
 
-| Step | Command | Writes |
-|------|---------|--------|
-| 1 | `uv run python scripts/read_data.py` | `data/processed/analytic.csv`, `results/data_report.json` (verifies the raw SHA-256) |
-| 1b | `uv run python scripts/run_eda.py` | `results/eda/tables/`, `results/eda/figures/` (descriptive EDA per period on the full analytic table; nothing feeds the models, so it does not leak into the folds) |
-| 2 | `uv run python scripts/make_folds.py` | `results/folds.json` (deterministic outer folds S1, S2, S3) |
-| 3 | `uv run python scripts/run_models.py --models all --tag main` | `results/main/metrics.csv`, `results/main/preds/`, `results/environment.json` (other tags: `results/{tag}/environment.json`) |
-| 4 | `uv run python scripts/generate_report.py --tag main` | `results/main/tables/`, `results/main/figures/` |
-| 5 | `uv run python scripts/run_sensitivity.py` | `results/sens1`, `sens2`, `sens3`, `interpret`, `forward` (S4 expanding window, exploratory; options `--which`, `--models`, `--n-trials`) |
-| 6 | `uv run python scripts/generate_report.py --tag sens1 --reference-tag main` (same for `sens2` and `forward`) | `results/sens1/tables/`, `results/sens2/tables/`, `results/forward/tables/` |
-| 7 | `uv run python scripts/run_subgroups.py --tag main` | `results/main/tables/subgroups_s1.csv`, `subgroups_s2.csv`, `figures/subgroups_rmse_s1.png` (error by demographic subgroup, exploratory) |
+Tests: `pytest -m "not gpu"` (CPU-only machines; GPU tests are marked `gpu`) or `pytest -v` for all of them.
+The notebooks in `notebooks/` read the saved aggregate tables (`01_eda.ipynb`, `02_results.ipynb`). Jupyter is not in
+`requirements.txt`; open them with `pip install jupyter` and `jupyter lab`, or `uv run --with jupyter jupyter lab`.
 
-`run_models.py` is resumable (skips recorded model/fold pairs) and refuses to run if `results/folds.json` changed.
-In `metrics.csv`, `fit_seconds` = Optuna tuning time + final refit for classic models, and the fit alone for the
-(untuned) foundation models, whose inference cost shows up in `predict_seconds`.
+## Repository layout
+
+```
+README.md
+requirements.txt
+read_data.py             step 1
+run_models.py            step 2
+analyze_results.py       step 3
+data/raw/                original files from Figshare (never edited)
+data/processed/          analytic.csv (derived)
+notebooks/               01_eda.ipynb, 02_results.ipynb (aggregates only)
+src/tfmshift/            the package used by the three scripts
+results/                 outputs (see "Outputs layout")
+tests/                   pytest suite
+config/                  config.yaml, search_spaces.yaml (settings and Optuna search spaces)
+docs/                    tfm-versions.md (exact foundation-model versions, checkpoints, licenses)
+```
 
 ## Computational budget (main experiment)
 
@@ -91,10 +138,10 @@ The complete lock is in `uv.lock`.
 ## Notes on the statistics and the numbers
 
 - **Confirmatory family and control.** Confirmatory = the two foundation models against one control (the best GBDT by mean
-  S1 RMSE, chosen post hoc), Holm over the two, **in S1 (corrected t) and for the H2 mean Delta_p only** (protocol T09,
+  S1 RMSE, chosen post hoc), Holm over the two, **in S1 (corrected t) and for the H2 mean Delta_p only** (the study protocol,
   2026-12-06). Pooled and per-period S2 tests, per-period Delta_p tests, sensitivity tags (sens1, sens2) and S4 (`forward`) are
   exploratory/descriptive (`family = exploratory`, `p_holm` empty). `tests_by_control.csv` repeats the
-  confirmatory tests with each of XGBoost, LightGBM and CatBoost as control (robustness to the choice); `generate_report.py --control NAME` overrides the control.
+  confirmatory tests with each of XGBoost, LightGBM and CatBoost as control (robustness to the choice); `analyze_results.py --control NAME` overrides the control.
 - **Smallest supported equivalence margin (`delta_star`).** For every test row, `delta_star = max(|ci90_low|, |ci90_high|)` (90% CI:
   corrected t in S1, bootstrap percentile elsewhere): the narrowest margin the data still declare equivalent, independent of the ±1 margin.
   `delta_star` is not multiplicity-adjusted. In exploratory rows only the Holm columns are blanked: their `p_tost` and `delta_star`
@@ -122,8 +169,12 @@ data/raw/            original files from Figshare (never edited)
 data/processed/      analytic.csv (derived)
 config/              config.yaml, search_spaces.yaml
 results/folds.json   outer folds
+results/eda/         descriptive EDA per period (tables/, figures/)
 results/main/        metrics.csv, preds/, tables/, figures/   (main experiment)
-results/sens1..3/    sensitivity analyses;  results/interpret/  SHAP / importance
+results/sens1..3/    sensitivity analyses;  results/forward/  S4 expanding window (exploratory)
+results/sens_tabpfn_noytf/  `tabpfn_noytf`: TabPFN v2 without its internal target power transform (exploratory
+                     sensitivity, S1 only, outside the confirmatory family): metrics.csv, preds/, summary.csv, comparisons.csv
+results/interpret/   SHAP / importance;  results/paper_figures/  figures of the paper
 results/environment.json (main run; other tags keep theirs in results/{tag}/environment.json), results/data_report.json, results/logs/
 docs/tfm-versions.md exact foundation-model versions, checkpoints and licenses
 ```

@@ -5,6 +5,7 @@ from pathlib import Path
 import yaml
 
 from tfmshift.folds import S1_SEEDS
+from tfmshift.sensitivity import SEEDS
 
 ROOT = Path(__file__).resolve().parents[1]
 CFG = yaml.safe_load((ROOT / "config" / "config.yaml").read_text(encoding="utf-8"))
@@ -14,10 +15,8 @@ def test_yaml_s1_seeds_match_folds():
     assert tuple(CFG["seeds"]["s1"]) == S1_SEEDS
 
 
-def test_yaml_sens1_seeds_match_script():
-    src = (ROOT / "scripts" / "run_sensitivity.py").read_text(encoding="utf-8")
-    m = re.search(r"^SEEDS = \(([^)]*)\)", src, re.M)
-    assert m and tuple(int(x) for x in m.group(1).split(",")) == tuple(CFG["seeds"]["sens1_subsample"])
+def test_yaml_sens1_seeds_match_code():
+    assert tuple(SEEDS) == tuple(CFG["seeds"]["sens1_subsample"])
 
 
 def test_yaml_model_seed_matches_code():

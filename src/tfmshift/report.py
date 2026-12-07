@@ -111,10 +111,10 @@ def mean_ranks_table(metrics: pd.DataFrame) -> pd.DataFrame:
 def _finish(df: pd.DataFrame, family: list[str]) -> pd.DataFrame:
     """Holm, the practical-relevance flag and the TOST equivalence p.
 
-    Spec (T09 sec. 5): Holm over the p-values of each foundation model against ONE control, so the
+    Study protocol: Holm over the p-values of each foundation model against ONE control, so the
     confirmatory family is the TFMs only, within each group of columns `family`. Every other model
     keeps its p_raw (p_holm = NaN) and is labelled exploratory in column `family`.
-    TOST: margin = PRACTICAL (fixed in T09 before the results); p_tost_holm uses the same family.
+    TOST: margin = PRACTICAL (fixed in the study protocol before the results); p_tost_holm uses the same family.
     """
     if df.empty:
         return df
@@ -262,7 +262,7 @@ def _tests_by_control(metrics, s1, s2, n_boot, period_of_row, has_size, n_rows) 
             parts.append(_exploratory(_s2_tests(s2, ctrl, n_boot, period_of_row, only=TFMS, by_period=False)[0]))
         if not s1.empty and not s2.empty and not has_size:
             dt = _delta_tests(s1, s2, ctrl, n_boot, period_of_row)
-            if dt.empty:  # no TFM in this run (e.g. run_all --quick)
+            if dt.empty:  # no TFM in this run (e.g. run_models.py --quick)
                 continue
             h2 = dt[dt["estimand"] == "H2_mean"].assign(scheme="H2_mean")
             parts.append(h2.drop(columns="estimand"))

@@ -1,14 +1,8 @@
-"""Tests for the data-shaping helpers of scripts/make_paper_figures.py (no plotting)."""
-import importlib.util
-from pathlib import Path
-
+"""Tests for the data-shaping helpers of tfmshift.paper_figures (no plotting)."""
 import pandas as pd
 import pytest
 
-_SPEC = importlib.util.spec_from_file_location(
-    "make_paper_figures", Path(__file__).resolve().parents[1] / "scripts" / "make_paper_figures.py")
-mpf = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(mpf)
+from tfmshift import paper_figures as mpf
 
 
 def test_subgroup_label_is_readable():

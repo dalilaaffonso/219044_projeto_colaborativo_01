@@ -1,10 +1,11 @@
-"""Manuscript figures (T21) built only from saved result tables; no model is refit.
+"""Manuscript figures built only from saved result tables; no model is refit.
 
-Usage: uv run python scripts/make_paper_figures.py
 Reads results/{main,forward,sens1}/tables/*.csv and writes results/paper_figures/fig{1..4}.{png,pdf}.
-Every panel shows differences against the pre-registered control (CatBoost) on the PHQ-8 point scale,
+Every panel shows differences against the pre-specified control (CatBoost) on the PHQ-8 point scale,
 so the dummy baseline no longer compresses the y-axis (its RMSE is given in the captions).
 """
+from __future__ import annotations
+
 from pathlib import Path
 
 import matplotlib
@@ -13,9 +14,6 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import pandas as pd  # noqa: E402
 
-ROOT = Path(__file__).resolve().parents[1]
-RES = ROOT / "results"
-OUT = RES / "paper_figures"
 CONTROL = "catboost"
 TFM_STYLE = {  # same Okabe-Ito hues as tfmshift.report.COLORS; marker shape is the secondary encoding
     "tabicl_v2": {"color": "#E69F00", "marker": "o", "label": "TabICLv2"},
@@ -70,9 +68,9 @@ def _errorbars(ax: plt.Axes, df: pd.DataFrame, x: str, offset: float = 0.12) -> 
                     fmt=sty["marker"], ms=6, lw=1.4, capsize=3, color=sty["color"], label=sty["label"])
 
 
-def fig1_by_period() -> plt.Figure:
-    s2 = tfm_vs_control(pd.read_csv(RES / "main/tables/s2_tests_by_period.csv"), x="period")
-    s4 = tfm_vs_control(pd.read_csv(RES / "forward/tables/s4_tests_by_period.csv"), x="period")
+def fig1_by_period(res: Path) -> plt.Figure:
+    s2 = tfm_vs_control(pd.read_csv(res / "main/tables/s2_tests_by_period.csv"), x="period")
+    s4 = tfm_vs_control(pd.read_csv(res / "forward/tables/s4_tests_by_period.csv"), x="period")
     fig, axes = plt.subplots(1, 2, figsize=(9, 3.6), sharey=True)
     for ax, df, title in ((axes[0], s2, "(a) S2: leave-one-period-out"), (axes[1], s4, "(b) S4: expanding window")):
         _errorbars(ax, df, "period")
@@ -86,8 +84,8 @@ def fig1_by_period() -> plt.Figure:
     return fig
 
 
-def fig2_delta_p() -> plt.Figure:
-    df = pd.read_csv(RES / "main/tables/delta_p_tests.csv")
+def fig2_delta_p(res: Path) -> plt.Figure:
+    df = pd.read_csv(res / "main/tables/delta_p_tests.csv")
     df = df[df["control"] == CONTROL].copy()
     df["x"] = pd.to_numeric(df["period"], errors="coerce").where(df["estimand"] == "per_period", 7.5)
     fig, ax = plt.subplots(figsize=(6.5, 3.6))
@@ -101,9 +99,9 @@ def fig2_delta_p() -> plt.Figure:
     return fig
 
 
-def fig3_training_size() -> plt.Figure:
-    sub = size_summary(pd.read_csv(RES / "sens1/tables/tests.csv"))
-    full = pd.read_csv(RES / "main/tables/tests.csv")
+def fig3_training_size(res: Path) -> plt.Figure:
+    sub = size_summary(pd.read_csv(res / "sens1/tables/tests.csv"))
+    full = pd.read_csv(res / "main/tables/tests.csv")
     full = tfm_vs_control(full[full["scheme"] == "S2"].assign(size=3565.0), x="size")
     fig, ax = plt.subplots(figsize=(6.5, 3.6))
     for model, sty in TFM_STYLE.items():
@@ -122,8 +120,8 @@ def fig3_training_size() -> plt.Figure:
     return fig
 
 
-def fig4_subgroups() -> plt.Figure:
-    df = pd.read_csv(RES / "main/tables/subgroups_s1.csv")
+def fig4_subgroups(res: Path) -> plt.Figure:
+    df = pd.read_csv(res / "main/tables/subgroups_s1.csv")
     df = df[df["model"].isin(SUBGROUP_STYLE)]
     order = list(dict.fromkeys(zip(df["variable"], df["group"])))
     n_by = df.drop_duplicates(["variable", "group"]).set_index(["variable", "group"])["n"]
@@ -150,16 +148,15 @@ def fig4_subgroups() -> plt.Figure:
     return fig
 
 
-def main() -> None:
-    OUT.mkdir(parents=True, exist_ok=True)
+def make_paper_figures(root: Path) -> None:
+    """Write fig1..fig4 as png and pdf into results/paper_figures/."""
+    res = root / "results"
+    out = res / "paper_figures"
+    out.mkdir(parents=True, exist_ok=True)
     figures = {"fig1_tfm_vs_catboost_by_period": fig1_by_period, "fig2_delta_p": fig2_delta_p,
                "fig3_training_size": fig3_training_size, "fig4_subgroups_s1": fig4_subgroups}
     for name, make in figures.items():
-        fig = make()
+        fig = make(res)
         for ext in ("png", "pdf"):
-            fig.savefig(OUT / f"{name}.{ext}", dpi=300, bbox_inches="tight")
+            fig.savefig(out / f"{name}.{ext}", dpi=300, bbox_inches="tight")
         plt.close(fig)
-
-
-if __name__ == "__main__":
-    main()

@@ -1,4 +1,4 @@
-"""Descriptive EDA of the analytic table (T14). Descriptive only: nothing here feeds the models.
+"""Descriptive EDA of the analytic table. Descriptive only: nothing here feeds the models.
 
 Tables are per period (column/index = `Sample` code) plus an overall column "all".
 """

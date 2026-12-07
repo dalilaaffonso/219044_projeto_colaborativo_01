@@ -10,7 +10,7 @@
 | `raw/MH pre during post pandemic data.sav` | `c02e683147eae4312f182ea69a695d3c33fabbdfd4da2b0b68d7b8cf059aefe0` |
 | `raw/MH pre during post pandemic syntax.sps` | `1c094539b97218501816cdd12c647c8ab48fd86deed2c2762733c21ca7ea6299` |
 
-`processed/analytic.csv` is derived by `scripts/read_data.py` (n = 4278 rows).
+`processed/analytic.csv` is derived by `read_data.py` (n = 4278 rows).
 
 ## Variables
 

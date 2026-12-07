@@ -7,16 +7,6 @@ Reproducible pipeline comparing optimized gradient-boosted trees (XGBoost, Light
 score regression** in a student mental-health dataset under **temporal shift** (pre / during / post pandemic periods).
 The code lives in the Python package `tfmshift` (`src/tfmshift/`).
 
-## Team
-
-Course project, 219044 Introduction to Data Science, UFJF (Prof. Leonardo Goliatt).
-
-| Member | Role |
-|--------|------|
-| Pilar Silva | Lead, modelling |
-| Dalila Marques | Data |
-| Iris Gorne | Writing |
-
 ## Requirements
 
 - Python 3.12 (pinned in `pyproject.toml`: `>=3.12,<3.13`).

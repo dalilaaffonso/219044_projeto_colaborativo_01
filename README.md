@@ -27,7 +27,7 @@ Course project, 219044 Introduction to Data Science, UFJF (Prof. Leonardo Goliat
 ## Install
 
 ```bash
-python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scriptsctivate
+python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt                       # Python 3.12; pinned versions exported from uv.lock
 ```
 

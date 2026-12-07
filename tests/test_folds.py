@@ -149,3 +149,70 @@ def test_check_folds_match_accepts_forward_and_rejects_future_in_train(df):
     bad = Fold("S4-p3", "S4", idx[per != 3], idx[per == 3], None, 3)  # period 4..6 in train
     with pytest.raises(ValueError):
         check_folds_match([bad], df)
+
+
+# --- C4 (revisão 2026-12-07): check_folds_match valida também S1 e S3 ---
+
+def _s1_s3_df():
+    import pandas as pd
+    return pd.DataFrame({"Sample": [1, 1, 2, 2, 3, 3]})
+
+
+def test_check_folds_match_accepts_consistent_s1_s3():
+    from tfmshift.folds import _fold, check_folds_match
+    df = _s1_s3_df()
+    folds = [
+        _fold("S1-r0-k0", "S1", [2, 3, 4, 5], [0, 1], 0, None),
+        _fold("S1-r0-k1", "S1", [0, 1, 4, 5], [2, 3], 0, None),
+        _fold("S1-r0-k2", "S1", [0, 1, 2, 3], [4, 5], 0, None),
+        _fold("S3-p2", "S3", [0, 1], [2, 3], None, 2),
+        _fold("S3-p3", "S3", [0, 1], [4, 5], None, 3),
+    ]
+    check_folds_match(folds, df)
+
+
+def test_check_folds_match_rejects_s1_overlap_train_test():
+    import pytest
+    from tfmshift.folds import _fold, check_folds_match
+    folds = [_fold("S1-r0-k0", "S1", [0, 1, 2], [2, 3, 4, 5], 0, None)]
+    with pytest.raises(ValueError, match="S1-r0-k0"):
+        check_folds_match(folds, _s1_s3_df())
+
+
+def test_check_folds_match_rejects_s1_repetition_not_covering_all_rows():
+    import pytest
+    from tfmshift.folds import _fold, check_folds_match
+    folds = [
+        _fold("S1-r0-k0", "S1", [2, 3, 4, 5], [0, 1], 0, None),
+        _fold("S1-r0-k1", "S1", [0, 1, 4, 5], [2, 3], 0, None),  # linhas 4-5 nunca testadas
+    ]
+    with pytest.raises(ValueError, match="rep 0"):
+        check_folds_match(folds, _s1_s3_df())
+
+
+def test_check_folds_match_rejects_s1_row_tested_twice():
+    import pytest
+    from tfmshift.folds import _fold, check_folds_match
+    folds = [
+        _fold("S1-r0-k0", "S1", [2, 3, 4, 5], [0, 1], 0, None),
+        _fold("S1-r0-k1", "S1", [0, 1, 4, 5], [2, 3], 0, None),
+        _fold("S1-r0-k2", "S1", [1, 2, 3], [4, 5, 0], 0, None),
+    ]
+    with pytest.raises(ValueError, match="rep 0"):
+        check_folds_match(folds, _s1_s3_df())
+
+
+def test_check_folds_match_rejects_s3_train_not_period_one():
+    import pytest
+    from tfmshift.folds import _fold, check_folds_match
+    folds = [_fold("S3-p3", "S3", [0, 1, 2, 3], [4, 5], None, 3)]
+    with pytest.raises(ValueError, match="S3-p3"):
+        check_folds_match(folds, _s1_s3_df())
+
+
+def test_check_folds_match_rejects_s3_test_wrong_period():
+    import pytest
+    from tfmshift.folds import _fold, check_folds_match
+    folds = [_fold("S3-p3", "S3", [0, 1], [2, 3], None, 3)]
+    with pytest.raises(ValueError, match="S3-p3"):
+        check_folds_match(folds, _s1_s3_df())

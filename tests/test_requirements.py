@@ -31,3 +31,8 @@ def test_requirements_pin_lock_versions():
     for name, version in pins.items():
         assert name in lock, f"{name} not in uv.lock"
         assert lock[name] == version, f"{name}: requirements {version} != lock {lock[name]}"
+
+
+def test_requirements_keep_cuda_index():
+    text = (ROOT / "requirements.txt").read_text(encoding="utf8").splitlines()
+    assert "--extra-index-url https://download.pytorch.org/whl/cu128" in text

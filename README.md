@@ -1,5 +1,7 @@
 # Tabular Foundation Models versus Tuned Gradient Boosting for Estimating Depressive-Symptom Severity in College Students Across Pandemic Periods
 
+## Objective
+
 Reproducible pipeline comparing optimized gradient-boosted trees (XGBoost, LightGBM, CatBoost) and classic baselines
 (Random Forest, MLP, Ridge, mean predictor) with tabular foundation models (TabPFN v2, TabICL v2) for **PHQ-8 depression
 score regression** in a student mental-health dataset under **temporal shift** (pre / during / post pandemic periods).
@@ -127,7 +129,7 @@ The complete lock is in `uv.lock`.
 ## Notes on the statistics and the numbers
 
 - **Confirmatory family and control.** Confirmatory = the two foundation models against one control (the best GBDT by mean
-  S1 RMSE, chosen post hoc), Holm over the two, **in S1 (corrected t) and for the H2 mean Delta_p only** (protocol T09,
+  S1 RMSE, chosen post hoc), Holm over the two, **in S1 (corrected t) and for the H2 mean Delta_p only** (the study protocol,
   2026-12-06). Pooled and per-period S2 tests, per-period Delta_p tests, sensitivity tags (sens1, sens2) and S4 (`forward`) are
   exploratory/descriptive (`family = exploratory`, `p_holm` empty). `tests_by_control.csv` repeats the
   confirmatory tests with each of XGBoost, LightGBM and CatBoost as control (robustness to the choice); `analyze_results.py --control NAME` overrides the control.

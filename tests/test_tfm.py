@@ -67,3 +67,21 @@ def test_tfm_fit_predict_small(name):
     assert pred.shape == (60,)
     assert np.isfinite(pred).all()
     assert gpu_peak_mb() > 0.0
+
+
+# --- exploratory sensitivity, TabPFN v2 without the internal target power transform ---
+def test_sensitivity_tfm_is_separate_from_confirmatory_set():
+    from tfmshift.tfm import TFM_SENS
+    assert TFM_SENS == ["tabpfn_v2_noytf"]
+    assert not set(TFM_SENS) & set(TFM)
+
+
+def test_tabpfn_noytf_disables_only_target_transform():
+    reg = make_tfm("tabpfn_v2_noytf", allow_cpu=True).named_steps["model"]
+    assert reg.model_path.endswith("tabpfn-v2-regressor.ckpt")
+    assert reg.inference_config == {"REGRESSION_Y_PREPROCESS_TRANSFORMS": (None,)}
+
+
+def test_tabpfn_default_config_untouched():
+    reg = make_tfm("tabpfn_v2", allow_cpu=True).named_steps["model"]
+    assert reg.inference_config is None

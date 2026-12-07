@@ -15,10 +15,11 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from tfmshift.data import GROUP, PREDICTORS, TARGET
 from tfmshift.folds import Fold
 from tfmshift.models import CLASSIC, make_estimator
-from tfmshift.tfm import TFM, gpu_peak_mb, make_tfm, reset_gpu_peak
+from tfmshift.tfm import TFM, TFM_SENS, gpu_peak_mb, make_tfm, reset_gpu_peak
 from tfmshift.tuning import tune
 
 MODELS = CLASSIC + TFM
+RUNNABLE = MODELS + TFM_SENS  # sensitivity models run only when named explicitly
 METRIC_COLUMNS = ["tag", "model", "fold_id", "scheme", "test_period", "rmse", "mae", "r2",
                   "fit_seconds", "predict_seconds", "gpu_peak_mb", "n_trials", "params_json", "folds_hash"]
 
@@ -62,7 +63,7 @@ def _run_one(name, fold, df, n_trials, features, allow_cpu):
     train, test = df.iloc[fold.train], df.iloc[fold.test]
     Xtr, ytr = train[features], train[TARGET].to_numpy()
     Xte, yte = test[features], test[TARGET].to_numpy()
-    if name in TFM:
+    if name in TFM + TFM_SENS:
         params, n_eff = {}, 0
         est = make_tfm(name, seed=42, allow_cpu=allow_cpu, features=features)
         t0 = time.perf_counter()  # fit only: construction excluded
@@ -97,10 +98,10 @@ def run(df: pd.DataFrame, folds: list[Fold], folds_hash: str, models: list[str],
     Raises ValueError (before any work) if recorded results carry a different folds hash.
     After each pair the preds file is written first, then one metrics row is appended and flushed.
     """
-    if not allow_cpu and set(models) & set(TFM) and not torch.cuda.is_available():
+    if not allow_cpu and set(models) & set(TFM + TFM_SENS) and not torch.cuda.is_available():
         raise RuntimeError("CUDA required for tabular foundation models but it is not available; "
                            "fix the GPU/driver setup before the run.")
-    unknown = set(models) - set(MODELS)
+    unknown = set(models) - set(RUNNABLE)
     if unknown:
         raise ValueError(f"unknown models: {sorted(unknown)}")
     root = Path(out_dir) / tag

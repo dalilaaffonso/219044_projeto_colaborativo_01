@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below, and cite the underlying dataset (Dolbier et al., doi:10.6084/m9.figshare.27340773.v3)."
-title: "tfmshift: GBDTs vs tabular foundation models under temporal shift (PHQ-8 regression)"
+title: "Tabular Foundation Models versus Tuned Gradient Boosting for Estimating Depressive-Symptom Severity in College Students Across Pandemic Periods"
 type: software
 abstract: "Reproducible comparison of optimized gradient-boosted trees and tabular foundation models (TabPFN v2, TabICL v2) for PHQ-8 regression under temporal shift."
 keywords:

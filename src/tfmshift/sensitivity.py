@@ -29,7 +29,7 @@ from tfmshift.folds import check_folds_match, load_folds, make_forward_folds, sa
 from tfmshift.interpret import (BATCHED, IMPORTANCE_MODELS, PD_GRIDS, partial_dependence_grid, permutation_by_fold,  # noqa: E402
                                 shap_best_gbdt, subsample_train)
 from tfmshift.models import make_estimator  # noqa: E402
-from tfmshift.runner import environment_path, run  # noqa: E402
+from tfmshift.runner import environment_path, require_cuda, run  # noqa: E402
 from tfmshift.stats import best_gbdt  # noqa: E402
 from tfmshift.tfm import TFM, make_tfm  # noqa: E402
 
@@ -135,11 +135,20 @@ def run_importance(root, df, s2):
     plt.close(fig)
 
 
+def models_needing_cuda(which: list[str], models: list[str]) -> list[str]:
+    """Models the analyses in ``which`` will fit: sens3 and importance always use the TFMs."""
+    needed = list(models) if set(which) & {"sens1", "sens2", "forward"} else []
+    if set(which) & {"sens3", "importance"}:
+        needed += TFM
+    return needed
+
+
 def run_sensitivity(root: Path, cfg: dict, which: list[str], models: list[str], n_trials: int | None) -> None:
     """Run the analyses in ``which`` (names from ANALYSES); ``n_trials=None`` uses cfg['n_trials']."""
     if set(which) - set(ANALYSES):
         raise ValueError(f"unknown analyses: {sorted(set(which) - set(ANALYSES))}")
     n_trials = cfg["n_trials"] if n_trials is None else n_trials
+    require_cuda(models_needing_cuda(which, models))  # before anything is written
     res = root / "results"
     df = clean(load_raw(root / cfg["paths"]["raw_sav"], cfg["raw_sha256"]))
     all_folds, folds_hash = load_folds(res / "folds.json")

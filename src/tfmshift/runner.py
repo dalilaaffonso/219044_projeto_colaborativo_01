@@ -24,6 +24,13 @@ METRIC_COLUMNS = ["tag", "model", "fold_id", "scheme", "test_period", "rmse", "m
                   "fit_seconds", "predict_seconds", "gpu_peak_mb", "n_trials", "params_json", "folds_hash"]
 
 
+def require_cuda(models: list[str]) -> None:
+    """Raise RuntimeError if a tabular foundation model is requested and CUDA is not available."""
+    if set(models) & set(TFM + TFM_SENS) and not torch.cuda.is_available():
+        raise RuntimeError("CUDA required for tabular foundation models but it is not available; "
+                           "fix the GPU/driver setup before the run.")
+
+
 def environment_path(results_dir: Path, tag: str) -> Path:
     """Where the environment record of a run lives: results/environment.json for the main run
     (keeps the committed path), results/{tag}/environment.json for every other tag."""
@@ -98,9 +105,8 @@ def run(df: pd.DataFrame, folds: list[Fold], folds_hash: str, models: list[str],
     Raises ValueError (before any work) if recorded results carry a different folds hash.
     After each pair the preds file is written first, then one metrics row is appended and flushed.
     """
-    if not allow_cpu and set(models) & set(TFM + TFM_SENS) and not torch.cuda.is_available():
-        raise RuntimeError("CUDA required for tabular foundation models but it is not available; "
-                           "fix the GPU/driver setup before the run.")
+    if not allow_cpu:
+        require_cuda(models)
     unknown = set(models) - set(RUNNABLE)
     if unknown:
         raise ValueError(f"unknown models: {sorted(unknown)}")

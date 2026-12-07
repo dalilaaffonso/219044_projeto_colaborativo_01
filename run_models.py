@@ -14,8 +14,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from tfmshift.runner import MODELS  # noqa: E402
-from tfmshift.sensitivity import ANALYSES, run_sensitivity  # noqa: E402
+from tfmshift.runner import MODELS, require_cuda  # noqa: E402
+from tfmshift.sensitivity import ANALYSES, models_needing_cuda, run_sensitivity  # noqa: E402
 from tfmshift.workflow import load_config, run_main  # noqa: E402
 
 ALL_ANALYSES = ["main", *ANALYSES, "tabpfn_noytf"]
@@ -33,7 +33,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--n-trials", type=int, default=None, help="tuning trials (default: n_trials from config)")
     ap.add_argument("--tag", default="main", help="main only: results/<tag>/ (default: %(default)s)")
     ap.add_argument("--quick", action="store_true",
-                    help="same as --analyses main --models dummy,ridge,xgboost --schemes S1,S2 "
+                    help="overrides the other options; same as --analyses main --models dummy,ridge,xgboost --schemes S1,S2 "
                          "--n-trials 2 --tag quick (CPU; not the numbers of the paper)")
     return ap
 
@@ -53,6 +53,13 @@ def resolve(args: argparse.Namespace) -> dict:
 def main(argv: list[str] | None = None) -> None:
     r = resolve(build_parser().parse_args(argv))
     cfg = load_config(ROOT)
+    needed = (r["models"] if "main" in r["analyses"] else []) + models_needing_cuda(r["analyses"], r["models"])
+    needed += ["tabpfn_v2_noytf"] if "tabpfn_noytf" in r["analyses"] else []
+    try:
+        require_cuda(needed)  # fail before writing anything
+    except RuntimeError as e:
+        raise SystemExit(f"{e} On a CPU-only machine use --quick, or pass only classic models, "
+                         "e.g. --analyses main --models dummy,ridge,rf,xgboost,lightgbm,catboost,mlp.")
     try:
         if "main" in r["analyses"]:
             run_main(ROOT, cfg, r["models"], r["schemes"], r["n_trials"], r["tag"])

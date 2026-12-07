@@ -12,7 +12,7 @@ from tfmshift.eda import write_eda as _write_eda_tables
 from tfmshift.environment import environment
 from tfmshift.folds import check_folds_match, load_folds, make_folds, save_folds
 from tfmshift.report import build_report, load_period_of_row
-from tfmshift.runner import environment_path, run
+from tfmshift.runner import environment_path, require_cuda, run
 
 SCHEMES = ("S1", "S2", "S3")
 
@@ -72,6 +72,7 @@ def run_main(root: Path, cfg: dict, models: list[str], schemes: set[str],
     unknown = schemes - set(SCHEMES)
     if unknown:
         raise ValueError(f"unknown schemes: {sorted(unknown)}")
+    require_cuda(models)  # before anything is written: a CPU-only machine must not touch results/
     df = clean(load_raw(root / cfg["paths"]["raw_sav"], cfg["raw_sha256"]))
     folds, folds_hash = load_folds(root / "results" / "folds.json")
     check_folds_match(folds, df)
@@ -95,4 +96,3 @@ def report_tag(root: Path, cfg: dict, tag: str, reference_tag: str = "main",
     names = sorted(tabs)
     print("tables:", ", ".join(names))
     return names
-

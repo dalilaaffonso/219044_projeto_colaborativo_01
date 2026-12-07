@@ -62,7 +62,7 @@ def main() -> None:
         t, p = st.corrected_ttest(d, n_train, n_test)
         lo, hi = st.corrected_ttest_ci(d, n_train, n_test)
         rows.append({"model": SENS, "reference": ref, "mean_diff_rmse": d.mean(), "ci95_low": lo,
-                     "ci95_high": hi, "t": t, "p_uncorrected": p, "n_folds": len(d),
+                     "ci95_high": hi, "t": t, "p_corrected": p, "n_folds": len(d),
                      "n_train": n_train, "n_test": n_test})
     comp = pd.DataFrame(rows)
 

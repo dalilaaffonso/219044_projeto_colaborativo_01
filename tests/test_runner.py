@@ -171,3 +171,9 @@ def test_run_one_ignores_test_targets(tiny, name):
     assert row_a["params_json"] == row_b["params_json"]
     np.testing.assert_allclose(preds_a.yhat.to_numpy(), preds_b.yhat.to_numpy())
     assert not np.allclose(preds_a.y.to_numpy(), preds_b.y.to_numpy())  # a perturbação chegou ao teste
+
+
+def test_main_model_list_excludes_sensitivity_tfm():
+    from tfmshift.runner import MODELS, RUNNABLE
+    assert "tabpfn_v2_noytf" not in MODELS
+    assert "tabpfn_v2_noytf" in RUNNABLE

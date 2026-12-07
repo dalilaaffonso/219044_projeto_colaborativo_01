@@ -13,7 +13,7 @@ Course project, 219044 Introduction to Data Science, UFJF (Prof. Leonardo Goliat
 
 | Member | Role |
 |--------|------|
-| Pilar Cardoso da Silva | Lead, modelling |
+| Pilar Silva | Lead, modelling |
 | Dalila Marques | Data |
 | Iris Gorne | Writing |
 

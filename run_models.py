@@ -4,7 +4,9 @@ Usage: python run_models.py                      # everything (GPU needed for th
        python run_models.py --quick              # small CPU run, not the numbers of the paper
        python run_models.py --analyses main --models dummy,ridge --schemes S2 --n-trials 2 --tag smoke
 
-Analyses: main, sens1, sens2, sens3, importance, forward, tabpfn_noytf ("all" = every one, in this order).
+Analyses: main, sens1, sens2, sens3, importance, forward, tabpfn_noytf, simple ("all" = every one, in this order).
+simple = post-hoc KNN and SVR on the S1 and S2 folds (results/simple/, comparable with results/main/) and on the
+         saved S4 folds of forward (results/simple_forward/, comparable with results/forward/); CPU only.
 """
 
 import argparse
@@ -14,11 +16,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from tfmshift.models import POSTHOC  # noqa: E402
 from tfmshift.runner import MODELS, require_cuda  # noqa: E402
-from tfmshift.sensitivity import ANALYSES, models_needing_cuda, run_sensitivity  # noqa: E402
+from tfmshift.sensitivity import ANALYSES, models_needing_cuda, run_sensitivity, run_simple_forward  # noqa: E402
 from tfmshift.workflow import load_config, run_main  # noqa: E402
 
-ALL_ANALYSES = ["main", *ANALYSES, "tabpfn_noytf"]
+ALL_ANALYSES = ["main", *ANALYSES, "tabpfn_noytf", "simple"]
 QUICK = {"analyses": "main", "models": "dummy,ridge,xgboost", "schemes": "S1,S2", "n_trials": 2, "tag": "quick"}
 
 
@@ -68,6 +71,9 @@ def main(argv: list[str] | None = None) -> None:
             run_sensitivity(ROOT, cfg, sens, r["models"], r["n_trials"])
         if "tabpfn_noytf" in r["analyses"]:
             run_main(ROOT, cfg, ["tabpfn_v2_noytf"], {"S1"}, r["n_trials"], "sens_tabpfn_noytf")
+        if "simple" in r["analyses"]:
+            run_main(ROOT, cfg, POSTHOC, {"S1", "S2"}, r["n_trials"], "simple")
+            run_simple_forward(ROOT, cfg, r["n_trials"])
     except ValueError as e:
         raise SystemExit(str(e))
 

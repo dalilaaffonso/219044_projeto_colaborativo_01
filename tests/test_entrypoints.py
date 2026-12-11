@@ -45,7 +45,7 @@ def test_quick_expands():
 def test_default_analyses():
     rm = _load("run_models.py")
     r = rm.resolve(rm.build_parser().parse_args([]))
-    assert r["analyses"] == ["main", "sens1", "sens2", "sens3", "importance", "forward", "tabpfn_noytf"]
+    assert r["analyses"] == ["main", "sens1", "sens2", "sens3", "importance", "forward", "tabpfn_noytf", "simple"]
 
 
 def test_unknown_analysis_errors():

@@ -7,6 +7,13 @@ Reproducible pipeline comparing optimized gradient-boosted trees (XGBoost, Light
 score regression** in a student mental-health dataset under **temporal shift** (pre / during / post pandemic periods).
 The code lives in the Python package `tfmshift` (`src/tfmshift/`).
 
+**Scheme reported in the paper.** The paper reports only the expanding window (S4: train on periods 1…p−1, test on period p,
+p = 2…6), with every model, including the simple baselines k-nearest neighbours and support vector regression: tables in
+`results/forward/tables/` and `results/simple_forward/` (`s4_by_period.csv`, `s4_summary.csv`, `s4_vs_ridge.csv`). This design was chosen
+after the initial analyses, so all its comparisons are exploratory. The pooled (S1), leave-one-period-out (S2) and pre-pandemic-only (S3)
+analyses, the sensitivity analyses and the tests specified in the original protocol are kept in this repository (`results/main/` and the
+other tags below) but are not reported in the paper.
+
 ## Requirements
 
 - Python 3.12 (pinned in `pyproject.toml`: `>=3.12,<3.13`).
@@ -45,7 +52,7 @@ Options (also in `python <script> --help`):
 |--------|--------|---------|
 | `read_data.py` | `--skip-eda` | do not write the descriptive EDA (`results/eda/`) |
 | `read_data.py` | `--skip-folds` | do not write the S1/S2/S3 folds (`results/folds.json`) |
-| `run_models.py` | `--analyses` | comma list or `all` of: main, sens1, sens2, sens3, importance, forward, tabpfn_noytf (default: all) |
+| `run_models.py` | `--analyses` | comma list or `all` of: main, sens1, sens2, sens3, importance, forward, tabpfn_noytf, simple (default: all); `simple` = KNN and SVR on the S1/S2 folds and on the saved S4 folds of `forward` (CPU) |
 | `run_models.py` | `--models` | comma list or `all`; used by main, sens1, sens2 and forward (default: all) |
 | `run_models.py` | `--schemes` | main only (default: S1,S2,S3) |
 | `run_models.py` | `--n-trials` | tuning trials (default: `n_trials` from `config/config.yaml`) |
@@ -161,7 +168,9 @@ config/              config.yaml, search_spaces.yaml
 results/folds.json   outer folds
 results/eda/         descriptive EDA per period (tables/, figures/)
 results/main/        metrics.csv, preds/, tables/, figures/   (main experiment)
-results/sens1..3/    sensitivity analyses;  results/forward/  S4 expanding window (exploratory)
+results/sens1..3/    sensitivity analyses;  results/forward/  S4 expanding window (exploratory; reported in the paper)
+results/simple/      `simple`: KNN and SVR on the S1/S2 folds (same folds hash as main): s1_summary.csv, s1_vs_ridge.csv, s2_by_period.csv
+results/simple_forward/  `simple`: KNN and SVR on the S4 folds of forward (same folds hash): s4_by_period.csv, s4_summary.csv, s4_vs_ridge.csv
 results/sens_tabpfn_noytf/  `tabpfn_noytf`: TabPFN v2 without its internal target power transform (exploratory
                      sensitivity, S1 only, outside the confirmatory family): metrics.csv, preds/, summary.csv, comparisons.csv
 results/interpret/   SHAP / importance;  results/paper_figures/  figures of the paper
@@ -173,6 +182,7 @@ docs/tfm-versions.md exact foundation-model versions, checkpoints and licenses
 
 The main tables are in `results/main/tables/` (`s1_summary.csv`, `s2_by_period.csv`, `tests_by_control.csv`, `s2_tests_by_period.csv`,
 `s3_by_period.csv`, `delta_p.csv`, `delta_p_tests.csv`, `mean_ranks.csv`, `tests.csv`) and figures in `results/main/figures/`.
+The tables reported in the paper are `results/forward/tables/` and `results/simple_forward/` (see "Scheme reported in the paper").
 The interpretation is in the paper, not here.
 
 ## Data

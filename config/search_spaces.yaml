@@ -42,3 +42,14 @@ mlp:
   alpha: {type: loguniform, low: 1.0e-5, high: 1.0e-1}
   learning_rate_init: {type: loguniform, low: 1.0e-4, high: 1.0e-2}
   # fixed (not tuned): max_iter=500, early_stopping=True
+# Post-hoc simple baselines (added 2026-12-11 after the main results, on the professor's suggestion;
+# exploratory, results/simple/). Same Optuna budget and inner CV as the models above.
+knn:
+  n_neighbors: {type: int, low: 3, high: 100}
+  weights: {type: categorical, choices: [uniform, distance]}
+  p: {type: categorical, choices: [1, 2]}   # 1 = Manhattan, 2 = Euclidean
+svr:
+  # kernel = rbf (fixed)
+  C: {type: loguniform, low: 1.0e-1, high: 1.0e+2}
+  epsilon: {type: float, low: 0.05, high: 2.0}
+  gamma: {type: loguniform, low: 1.0e-4, high: 1.0}

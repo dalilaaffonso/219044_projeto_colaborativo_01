@@ -160,3 +160,69 @@ def make_paper_figures(root: Path) -> None:
         for ext in ("png", "pdf"):
             fig.savefig(out / f"{name}.{ext}", dpi=300, bbox_inches="tight")
         plt.close(fig)
+
+
+# --- S4 article figure: every model against ridge, pooled over the expanding-window test rows ---
+
+REFERENCE = "ridge"
+PRACTICAL_MARGIN = 1.0  # PHQ-8 points, the smallest relevant difference fixed by the team (T21 §2.4)
+MODEL_LABELS = {
+    "tabicl_v2": "TabICLv2 (TFM)", "tabpfn_v2": "TabPFN v2 (TFM)",
+    "catboost": "CatBoost", "xgboost": "XGBoost", "lightgbm": "LightGBM", "rf": "Random forest",
+    "svr": "Support vector regression", "knn": "k-nearest neighbours", "mlp": "MLP",
+}
+FAMILY_COLORS = {  # Okabe-Ito, as tfmshift.report.COLORS: orange = TFM, blue = GBDT, grey = other
+    "tabicl_v2": "#E69F00", "tabpfn_v2": "#D55E00",
+    "catboost": "#0072B2", "xgboost": "#0072B2", "lightgbm": "#0072B2",
+}
+
+
+def model_label(model: str) -> str:
+    """Readable model name for the article; unknown models raise KeyError."""
+    return MODEL_LABELS[model]
+
+
+def pooled_vs_ridge(df: pd.DataFrame) -> pd.DataFrame:
+    """Pooled rows of s4_vs_ridge.csv, one per model, sorted from most to least accurate."""
+    if not (df["reference"] == REFERENCE).all():
+        raise ValueError(f"s4_vs_ridge: every row must use reference '{REFERENCE}'")
+    pooled = df[df["period"].astype(str) == "pooled"]
+    if pooled.empty:
+        raise ValueError("s4_vs_ridge: no 'pooled' rows")
+    if pooled["model"].duplicated().any():
+        raise ValueError("s4_vs_ridge: duplicated model in the pooled rows")
+    return pooled.sort_values("diff").reset_index(drop=True)
+
+
+def fig_s4_vs_ridge(res: Path) -> plt.Figure:
+    df = pooled_vs_ridge(pd.read_csv(res / "simple_forward/s4_vs_ridge.csv"))
+    fig, ax = plt.subplots(figsize=(6.5, 0.38 * len(df) + 1.2))
+    for y, r in df.iterrows():
+        color = FAMILY_COLORS.get(r["model"], "#666666")
+        ax.errorbar(r["diff"], y, xerr=[[r["diff"] - r["ci_low"]], [r["ci_high"] - r["diff"]]],
+                    fmt="o", ms=5, lw=1.4, capsize=3, color=color)
+    ax.axvline(0, color="#333333", lw=1)
+    for x in (-PRACTICAL_MARGIN, PRACTICAL_MARGIN):
+        ax.axvline(x, color="#888888", lw=1, ls="--")
+    ax.text(PRACTICAL_MARGIN, -0.6, "±1 point", ha="center", va="bottom", fontsize=8, color="#555555")
+    ax.set_yticks(range(len(df)), [model_label(m) for m in df["model"]])
+    ax.set_ylim(len(df) - 0.5, -0.9)
+    ax.set_xlim(-1.25, 1.25)
+    ax.grid(axis="x", color="#e5e5e5", lw=0.6)
+    ax.set_axisbelow(True)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    ax.set_xlabel("RMSE(model) − RMSE(ridge), PHQ-8 points\n(negative = more accurate than ridge)")
+    fig.tight_layout()
+    return fig
+
+
+def make_s4_figures(root: Path) -> None:
+    """Write the S4 article figure (difference from ridge) as png and pdf into results/paper_figures/."""
+    res = root / "results"
+    out = res / "paper_figures"
+    out.mkdir(parents=True, exist_ok=True)
+    fig = fig_s4_vs_ridge(res)
+    for ext in ("png", "pdf"):
+        fig.savefig(out / f"s4_fig1_rmse_vs_ridge.{ext}", dpi=300, bbox_inches="tight")
+    plt.close(fig)

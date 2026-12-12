@@ -53,6 +53,11 @@ def test_forward_report_tables(tmp_path):
                 "fit_seconds", "predict_seconds", "gpu_peak_mb_max"):
         assert col in summary.columns
     assert summary.loc["knn", "mae_mean_over_periods"] == pytest.approx(1.0)
+    for col in ("rmse_sd_over_periods", "mae_sd_over_periods", "r2_sd_over_periods"):
+        assert col in summary.columns
+    knn_rmse = [float(wide.loc["knn", str(p)]) for p in PERIODS]
+    assert summary.loc["knn", "rmse_sd_over_periods"] == pytest.approx(np.std(knn_rmse, ddof=1), abs=1e-3)
+    assert summary.loc["knn", "mae_sd_over_periods"] == pytest.approx(0.0)
 
 
 def test_forward_report_rejects_other_folds_hash(tmp_path):

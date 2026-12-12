@@ -52,7 +52,7 @@ Options (also in `python <script> --help`):
 |--------|--------|---------|
 | `read_data.py` | `--skip-eda` | do not write the descriptive EDA (`results/eda/`) |
 | `read_data.py` | `--skip-folds` | do not write the S1/S2/S3 folds (`results/folds.json`) |
-| `run_models.py` | `--analyses` | comma list or `all` of: main, sens1, sens2, sens3, importance, forward, tabpfn_noytf, simple (default: all); `simple` = KNN and SVR on the S1/S2 folds and on the saved S4 folds of `forward` (CPU) |
+| `run_models.py` | `--analyses` | comma list or `all` of: main, sens1, sens2, sens3, importance, forward, tabpfn_noytf, simple, forward_interpret (default: all); `simple` = KNN and SVR on the S1/S2 folds and on the saved S4 folds of `forward` (CPU); `forward_interpret` = on the saved S4 folds, ridge, CatBoost and TabICLv2 with GAD-7 + PSS-10 only and their permutation importance (GPU for TabICLv2) |
 | `run_models.py` | `--models` | comma list or `all`; used by main, sens1, sens2 and forward (default: all) |
 | `run_models.py` | `--schemes` | main only (default: S1,S2,S3) |
 | `run_models.py` | `--n-trials` | tuning trials (default: `n_trials` from `config/config.yaml`) |
@@ -170,7 +170,9 @@ results/eda/         descriptive EDA per period (tables/, figures/)
 results/main/        metrics.csv, preds/, tables/, figures/   (main experiment)
 results/sens1..3/    sensitivity analyses;  results/forward/  S4 expanding window (exploratory; reported in the paper)
 results/simple/      `simple`: KNN and SVR on the S1/S2 folds (same folds hash as main): s1_summary.csv, s1_vs_ridge.csv, s2_by_period.csv
-results/simple_forward/  `simple`: KNN and SVR on the S4 folds of forward (same folds hash): s4_by_period.csv, s4_summary.csv, s4_vs_ridge.csv
+results/simple_forward/  `simple`: KNN and SVR on the S4 folds of forward (same folds hash): s4_by_period.csv, s4_summary.csv (mean and SD over periods), s4_vs_ridge.csv
+results/forward_gadpss/  `forward_interpret`: ridge, CatBoost, TabICLv2 on the S4 folds with GAD-7 + PSS-10 only: s4_reduced_vs_full.csv
+results/forward_interpret/  `forward_interpret`: permutation importance (RMSE increase) on each S4 test period: permutation.csv, permutation_summary.csv (predictive, not causal)
 results/sens_tabpfn_noytf/  `tabpfn_noytf`: TabPFN v2 without its internal target power transform (exploratory
                      sensitivity, S1 only, outside the confirmatory family): metrics.csv, preds/, summary.csv, comparisons.csv
 results/interpret/   SHAP / importance;  results/paper_figures/  figures of the paper

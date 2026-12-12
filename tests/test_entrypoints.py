@@ -45,7 +45,8 @@ def test_quick_expands():
 def test_default_analyses():
     rm = _load("run_models.py")
     r = rm.resolve(rm.build_parser().parse_args([]))
-    assert r["analyses"] == ["main", "sens1", "sens2", "sens3", "importance", "forward", "tabpfn_noytf", "simple"]
+    assert r["analyses"] == ["main", "sens1", "sens2", "sens3", "importance", "forward", "tabpfn_noytf", "simple",
+                             "forward_interpret"]
 
 
 def test_unknown_analysis_errors():
@@ -176,3 +177,37 @@ def test_s4_figure_made_only_when_vs_ridge_table_exists(tmp_path, monkeypatch, c
     assert bool(calls) is has_csv
     if not has_csv:
         assert "skip S4 figure" in capsys.readouterr().out
+
+
+def test_forward_interpret_runs_reduced_then_permutation(tmp_path, monkeypatch):
+    (tmp_path / "config").mkdir()
+    shutil.copy(ROOT / "config" / "config.yaml", tmp_path / "config" / "config.yaml")
+    rm = _load("run_models.py")
+    calls = []
+    monkeypatch.setattr(rm, "ROOT", tmp_path)
+    monkeypatch.setattr(rm, "require_cuda", lambda models: calls.append(("cuda", tuple(models))))
+    monkeypatch.setattr(rm, "run_forward_reduced", lambda root, cfg, n: calls.append(("reduced", n)))
+    monkeypatch.setattr(rm, "run_forward_permutation", lambda root, cfg: calls.append(("permutation",)))
+    rm.main(["--analyses", "forward_interpret", "--n-trials", "3"])
+    assert calls == [("cuda", ("tabicl_v2",)), ("reduced", 3), ("permutation",)]
+
+
+@pytest.mark.parametrize("present", [True, False])
+def test_analyze_reports_forward_interpret_only_when_present(tmp_path, monkeypatch, present):
+    (tmp_path / "config").mkdir()
+    shutil.copy(ROOT / "config" / "config.yaml", tmp_path / "config" / "config.yaml")
+    (tmp_path / "results" / "main").mkdir(parents=True)
+    (tmp_path / "results" / "main" / "metrics.csv").write_text("model\n")
+    if present:
+        for d, f in (("forward_gadpss", "metrics.csv"), ("forward_interpret", "permutation.csv")):
+            (tmp_path / "results" / d).mkdir(parents=True)
+            (tmp_path / "results" / d / f).write_text("model\n")
+    ar = _load("analyze_results.py")
+    calls = []
+    monkeypatch.setattr(ar, "ROOT", tmp_path)
+    monkeypatch.setattr(ar, "report_tag", lambda *a, **k: None)
+    monkeypatch.setattr(ar, "write_subgroups", lambda *a, **k: None)
+    monkeypatch.setattr(ar, "report_forward_reduced", lambda root: calls.append("reduced"))
+    monkeypatch.setattr(ar, "report_forward_permutation", lambda root: calls.append("permutation"))
+    ar.main([])
+    assert calls == (["reduced", "permutation"] if present else [])

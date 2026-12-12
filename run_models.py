@@ -4,9 +4,12 @@ Usage: python run_models.py                      # everything (GPU needed for th
        python run_models.py --quick              # small CPU run, not the numbers of the paper
        python run_models.py --analyses main --models dummy,ridge --schemes S2 --n-trials 2 --tag smoke
 
-Analyses: main, sens1, sens2, sens3, importance, forward, tabpfn_noytf, simple ("all" = every one, in this order).
+Analyses: main, sens1, sens2, sens3, importance, forward, tabpfn_noytf, simple, forward_interpret
+("all" = every one, in this order).
 simple = post-hoc KNN and SVR on the S1 and S2 folds (results/simple/, comparable with results/main/) and on the
          saved S4 folds of forward (results/simple_forward/, comparable with results/forward/); CPU only.
+forward_interpret = on the saved S4 folds: ridge, CatBoost and TabICLv2 with GAD-7 + PSS-10 only (results/forward_gadpss/)
+         and their permutation importance (results/forward_interpret/); GPU needed for TabICLv2.
 """
 
 import argparse
@@ -16,12 +19,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from tfmshift.forward_interpret import run_forward_permutation, run_forward_reduced  # noqa: E402
 from tfmshift.models import POSTHOC  # noqa: E402
 from tfmshift.runner import MODELS, require_cuda  # noqa: E402
 from tfmshift.sensitivity import ANALYSES, models_needing_cuda, run_sensitivity, run_simple_forward  # noqa: E402
 from tfmshift.workflow import load_config, run_main  # noqa: E402
 
-ALL_ANALYSES = ["main", *ANALYSES, "tabpfn_noytf", "simple"]
+ALL_ANALYSES = ["main", *ANALYSES, "tabpfn_noytf", "simple", "forward_interpret"]
 QUICK = {"analyses": "main", "models": "dummy,ridge,xgboost", "schemes": "S1,S2", "n_trials": 2, "tag": "quick"}
 
 
@@ -58,6 +62,7 @@ def main(argv: list[str] | None = None) -> None:
     cfg = load_config(ROOT)
     needed = (r["models"] if "main" in r["analyses"] else []) + models_needing_cuda(r["analyses"], r["models"])
     needed += ["tabpfn_v2_noytf"] if "tabpfn_noytf" in r["analyses"] else []
+    needed += ["tabicl_v2"] if "forward_interpret" in r["analyses"] else []
     try:
         require_cuda(needed)  # fail before writing anything
     except RuntimeError as e:
@@ -74,6 +79,9 @@ def main(argv: list[str] | None = None) -> None:
         if "simple" in r["analyses"]:
             run_main(ROOT, cfg, POSTHOC, {"S1", "S2"}, r["n_trials"], "simple")
             run_simple_forward(ROOT, cfg, r["n_trials"])
+        if "forward_interpret" in r["analyses"]:
+            run_forward_reduced(ROOT, cfg, r["n_trials"])
+            run_forward_permutation(ROOT, cfg)
     except ValueError as e:
         raise SystemExit(str(e))
 

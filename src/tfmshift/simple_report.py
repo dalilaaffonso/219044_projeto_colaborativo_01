@@ -111,6 +111,9 @@ def report_simple_forward(root: Path, n_boot: int = 2000) -> None:
         "fit_seconds": g["fit_seconds"].mean(),
         "predict_seconds": g["predict_seconds"].mean(),
         "gpu_peak_mb_max": g["gpu_peak_mb"].max(),
+        "rmse_sd_over_periods": g["rmse"].std(ddof=1),  # dispersion across the five test periods
+        "mae_sd_over_periods": g["mae"].std(ddof=1),
+        "r2_sd_over_periods": g["r2"].std(ddof=1),
     }).loc[wide.index]
     summary.to_csv(out / "s4_summary.csv")
 

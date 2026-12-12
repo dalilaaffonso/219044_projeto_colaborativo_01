@@ -155,3 +155,24 @@ def test_run_models_classic_models_do_not_need_gpu(tmp_path, monkeypatch):
     monkeypatch.setattr(rm, "run_main", lambda *a: calls.append(a))
     rm.main(["--quick"])
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("has_csv", [True, False])
+def test_s4_figure_made_only_when_vs_ridge_table_exists(tmp_path, monkeypatch, capsys, has_csv):
+    (tmp_path / "config").mkdir()
+    shutil.copy(ROOT / "config" / "config.yaml", tmp_path / "config" / "config.yaml")
+    (tmp_path / "results" / "main").mkdir(parents=True)
+    (tmp_path / "results" / "main" / "metrics.csv").write_text("model\n")
+    if has_csv:
+        (tmp_path / "results" / "simple_forward").mkdir(parents=True)
+        (tmp_path / "results" / "simple_forward" / "s4_vs_ridge.csv").write_text("model\n")
+    ar = _load("analyze_results.py")
+    calls = []
+    monkeypatch.setattr(ar, "ROOT", tmp_path)
+    monkeypatch.setattr(ar, "report_tag", lambda *a, **k: None)
+    monkeypatch.setattr(ar, "write_subgroups", lambda *a, **k: None)
+    monkeypatch.setattr(ar, "make_s4_figures", lambda root: calls.append(root))
+    ar.main([])
+    assert bool(calls) is has_csv
+    if not has_csv:
+        assert "skip S4 figure" in capsys.readouterr().out

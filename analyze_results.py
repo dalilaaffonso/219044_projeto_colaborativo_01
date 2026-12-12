@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from tfmshift.noytf_report import report_tabpfn_noytf  # noqa: E402
-from tfmshift.paper_figures import make_paper_figures  # noqa: E402
+from tfmshift.paper_figures import make_paper_figures, make_s4_figures  # noqa: E402
 from tfmshift.simple_report import report_simple, report_simple_forward  # noqa: E402
 from tfmshift.subgroups import write_subgroups  # noqa: E402
 from tfmshift.workflow import load_config, report_tag  # noqa: E402
@@ -73,6 +73,10 @@ def main(argv: list[str] | None = None) -> None:
                 report_simple_forward(ROOT)
         except ValueError as e:
             raise SystemExit(str(e))
+    if (ROOT / "results" / "simple_forward" / "s4_vs_ridge.csv").exists():
+        make_s4_figures(ROOT)
+    else:
+        print("skip S4 figure: results/simple_forward/s4_vs_ridge.csv not found")
     if all((ROOT / "results" / t / "metrics.csv").exists() for t in ("forward", "sens1")):
         make_paper_figures(ROOT)
     else:

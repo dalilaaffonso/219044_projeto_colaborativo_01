@@ -14,12 +14,12 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
 from tfmshift.data import GROUP, PREDICTORS, TARGET
 from tfmshift.folds import Fold
-from tfmshift.models import CLASSIC, make_estimator
+from tfmshift.models import CLASSIC, POSTHOC, make_estimator
 from tfmshift.tfm import TFM, TFM_SENS, gpu_peak_mb, make_tfm, reset_gpu_peak
 from tfmshift.tuning import tune
 
 MODELS = CLASSIC + TFM
-RUNNABLE = MODELS + TFM_SENS  # sensitivity models run only when named explicitly
+RUNNABLE = MODELS + TFM_SENS + POSTHOC  # sensitivity and post-hoc models run only when named explicitly
 METRIC_COLUMNS = ["tag", "model", "fold_id", "scheme", "test_period", "rmse", "mae", "r2",
                   "fit_seconds", "predict_seconds", "gpu_peak_mb", "n_trials", "params_json", "folds_hash"]
 

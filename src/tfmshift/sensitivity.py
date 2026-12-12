@@ -28,7 +28,7 @@ from tfmshift.environment import environment  # noqa: E402
 from tfmshift.folds import check_folds_match, load_folds, make_forward_folds, save_folds  # noqa: E402
 from tfmshift.interpret import (BATCHED, IMPORTANCE_MODELS, PD_GRIDS, partial_dependence_grid, permutation_by_fold,  # noqa: E402
                                 shap_best_gbdt, subsample_train)
-from tfmshift.models import make_estimator  # noqa: E402
+from tfmshift.models import POSTHOC, make_estimator  # noqa: E402
 from tfmshift.runner import environment_path, require_cuda, run  # noqa: E402
 from tfmshift.stats import best_gbdt  # noqa: E402
 from tfmshift.tfm import TFM, make_tfm  # noqa: E402
@@ -67,6 +67,18 @@ def run_forward(root, df, models, n_trials):
     check_folds_match(folds, df)
     h = save_folds(folds, res / "forward" / "folds.json")
     run(df, folds, h, models, res, n_trials, tag="forward")
+
+
+def run_simple_forward(root: Path, cfg: dict, n_trials: int | None, df: pd.DataFrame | None = None) -> None:
+    """Post-hoc KNN/SVR on the S4 folds saved by ``forward`` (results/forward/folds.json, read as is: same hash),
+    tag "simple_forward"; comparable with results/forward/ (see simple_report.report_simple_forward)."""
+    res = Path(root) / "results"
+    if df is None:
+        df = clean(load_raw(Path(root) / cfg["paths"]["raw_sav"], cfg["raw_sha256"]))
+    folds, h = load_folds(res / "forward" / "folds.json")
+    check_folds_match(folds, df)
+    _write_environment(Path(root), "simple_forward")
+    run(df, folds, h, POSTHOC, res, cfg["n_trials"] if n_trials is None else n_trials, tag="simple_forward")
 
 
 def most_frequent_params(main: pd.DataFrame, model: str) -> dict:

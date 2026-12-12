@@ -6,15 +6,20 @@ from lightgbm import LGBMRegressor
 from sklearn.dummy import DummyRegressor
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import Ridge
+from sklearn.neighbors import KNeighborsRegressor
 from sklearn.neural_network import MLPRegressor
 from sklearn.pipeline import Pipeline
+from sklearn.svm import SVR
 from xgboost import XGBRegressor
 
 from tfmshift.data import PREDICTORS
 from tfmshift.preprocess import build_preprocessor
 
 CLASSIC = ["dummy", "ridge", "rf", "xgboost", "lightgbm", "catboost", "mlp"]
-SCALED = {"ridge", "mlp"}
+# Post-hoc simple baselines (professor's suggestion, 2026-12-11): run only when named, in their own tag
+# (results/simple/), on the same folds, preprocessing, tuning budget and metrics as CLASSIC.
+POSTHOC = ["knn", "svr"]
+SCALED = {"ridge", "mlp", "knn", "svr"}
 
 
 def _hidden(value) -> tuple[int, ...]:
@@ -47,11 +52,15 @@ def _regressor(name: str, params: dict, seed: int):
         if "hidden_layer_sizes" in p:
             p["hidden_layer_sizes"] = _hidden(p["hidden_layer_sizes"])
         return MLPRegressor(max_iter=500, early_stopping=True, random_state=seed, **p)
+    if name == "knn":
+        return KNeighborsRegressor(n_jobs=-1, **p)
+    if name == "svr":
+        return SVR(kernel="rbf", cache_size=1000, **p)
     raise ValueError(f"unknown classic model: {name!r}")
 
 
 def make_estimator(name: str, params: dict, seed: int = 42, features: list[str] = PREDICTORS) -> Pipeline:
-    """Preprocessor (scaler only for ridge/mlp) + regressor; ``params`` as returned by ``tune``."""
+    """Preprocessor (scaler only for the SCALED models) + regressor; ``params`` as returned by ``tune``."""
     return Pipeline([
         ("prep", build_preprocessor(scale=name in SCALED, features=features)),
         ("model", _regressor(name, params, seed)),

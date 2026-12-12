@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from tfmshift.noytf_report import report_tabpfn_noytf  # noqa: E402
 from tfmshift.paper_figures import make_paper_figures  # noqa: E402
+from tfmshift.simple_report import report_simple, report_simple_forward  # noqa: E402
 from tfmshift.subgroups import write_subgroups  # noqa: E402
 from tfmshift.workflow import load_config, report_tag  # noqa: E402
 
@@ -63,6 +64,13 @@ def main(argv: list[str] | None = None) -> None:
     if _has("sens_tabpfn_noytf"):
         try:
             report_tabpfn_noytf(ROOT)
+        except ValueError as e:
+            raise SystemExit(str(e))
+    if _has("simple"):
+        try:
+            report_simple(ROOT)
+            if _has("simple_forward"):
+                report_simple_forward(ROOT)
         except ValueError as e:
             raise SystemExit(str(e))
     if all((ROOT / "results" / t / "metrics.csv").exists() for t in ("forward", "sens1")):

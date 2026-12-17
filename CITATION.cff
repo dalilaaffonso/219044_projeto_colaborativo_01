@@ -8,15 +8,25 @@ keywords:
   - gradient boosting
   - temporal shift
   - PHQ-8
-version: 0.1.0
-date-released: "2026-12-02"
+version: 1.0.0
+date-released: "2026-12-17"
 license: MIT
+doi: "10.5281/zenodo.25310671"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25310671"
+    description: "Zenodo concept DOI (all versions; resolves to the latest)"
+  - type: doi
+    value: "10.5281/zenodo.25310672"
+    description: "Zenodo DOI of version 1.0.0"
 authors:
-  # TODO family-names: add the surnames of the three authors (not known to the repo yet)
-  - given-names: "Pilar"
+  - family-names: "Gorne"
+    given-names: "Iris"
     affiliation: "Universidade Federal de Juiz de Fora (UFJF)"
-  - given-names: "Dalila"
+  - family-names: "Silva"
+    given-names: "Pilar"
     affiliation: "Universidade Federal de Juiz de Fora (UFJF)"
-  - given-names: "Iris"
+  - family-names: "Affonso"
+    given-names: "Dalila"
     affiliation: "Universidade Federal de Juiz de Fora (UFJF)"
 repository-code: "https://github.com/dalilaaffonso/219044_projeto_colaborativo_01"

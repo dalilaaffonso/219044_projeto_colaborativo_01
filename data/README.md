@@ -14,6 +14,8 @@
 
 ## Variables
 
+Full data dictionary (types, value codes, observed ranges, missing counts, instruments): [`docs/data-dictionary.md`](../docs/data-dictionary.md).
+
 **Target:** `PHQTotal` = sum of `PHQ8_1..8` (rows with any item missing are excluded).
 **Group / period:** `Sample` (1-6). Used only for grouping/splitting, never as a predictor.
 

@@ -1,5 +1,7 @@
 # Tabular Foundation Models versus Tuned Gradient Boosting for Estimating Depressive-Symptom Severity in College Students Across Pandemic Periods
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25310671.svg)](https://doi.org/10.5281/zenodo.25310671)
+
 ## Objective
 
 Reproducible pipeline comparing optimized gradient-boosted trees (XGBoost, LightGBM, CatBoost) and classic baselines
@@ -202,5 +204,10 @@ Redistributed in `data/raw/` with attribution; see `data/README.md` for file che
 
 ## How to cite
 
-Cite the software with `CITATION.cff` (GitHub shows a "Cite this repository" button) and the data with the Figshare DOI
-above. A Zenodo DOI for the code will be added when the repository is archived.
+Cite the software with its Zenodo DOI, [10.5281/zenodo.25310671](https://doi.org/10.5281/zenodo.25310671), which always
+resolves to the latest archived version (version 1.0.0: [10.5281/zenodo.25310672](https://doi.org/10.5281/zenodo.25310672)).
+`CITATION.cff` holds the same metadata (GitHub shows a "Cite this repository" button). Cite the data with the Figshare DOI above.
+
+> Gorne, I., Silva, P., & Affonso, D. (2026). *Tabular Foundation Models versus Tuned Gradient Boosting for Estimating
+> Depressive-Symptom Severity in College Students Across Pandemic Periods* (Version 1.0.0) [Computer software]. Zenodo.
+> https://doi.org/10.5281/zenodo.25310671
